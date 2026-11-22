@@ -4,10 +4,20 @@
 #
 #   package.sh <runtime id> …     linux-x64  win-x64  osx-arm64  osx-x64
 #   package.sh --all              all four
+#   package.sh host               the host alone, as a release for the registry (on Linux)
 #
 # Out, under build/package:
 #   umitoo-<host version>-<runtime id>.tar.gz   (Linux; .zip for the others)
+#   host/ and umitoo-host-<host version>.zip    the host release, as a directory and packed
 #   SHA256SUMS                                   a line per archive built
+#
+# The host release is what a manager fetches when the registry has a newer host than the
+# one it came with (core/Hosts.cs has the layout and the rules): mod.json with the id
+# umitoo.host, loader/ and preload/linux-x64/. Publishing one is the registry keeper's:
+#   modding/umitoo publish build/package/host
+# and then approving it in the review queue, which is what sends it to players. So a
+# host fix is: raise HostVersion (core/LoadPlan.cs), commit, package.sh host, publish,
+# approve. No release.json is written here: that is the registry's.
 #
 # What is in one (the layout core/Launcher.cs looks for: the host is used where it
 # lies, in the directory above the manager's program):
@@ -17,6 +27,7 @@
 #     manager/              the manager, self-contained
 #     loader/               the host: what the game loads (ModHost.Loader, Umitoo.Api, …)
 #     preload/              Linux: libmodhost.so and engine-table.txt, the way in
+#                           (the manager uses this host until it has fetched a newer one)
 #     LICENSE, NOTICE.md    when the repo has them
 # macOS gets Umitoo.app instead: Contents/MacOS is manager/, Contents/loader the host.
 #
@@ -40,6 +51,10 @@ dotnet() { if command -v mise >/dev/null; then mise exec -- dotnet "$@"; else co
 [[ $# -gt 0 ]] || { sed -n '2,9p' "$0" | sed 's/^# \?//' >&2; exit 2; }
 rids=("$@")
 [[ "$1" == "--all" ]] && rids=(linux-x64 win-x64 osx-arm64 osx-x64)
+# the oldest manager a host release built here works with: what it is started with
+# (core/Launcher.cs) and what it leaves for the manager to read (core/StartRecord.cs).
+# Raise it when the host starts needing something of the manager that older ones lack
+host_needs_manager=">=0.6.0"
 
 version="$(sed -n 's/.*HostVersion = new(\([0-9]*\), \([0-9]*\), \([0-9]*\)).*/\1.\2.\3/p' modding/core/LoadPlan.cs)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the host's version was not found in modding/core/LoadPlan.cs" >&2; exit 1; }
@@ -61,7 +76,59 @@ sum() { # archive name: its line in SHA256SUMS, replacing an older one
   mv "$out/SHA256SUMS.new" "$out/SHA256SUMS"
 }
 
+# the host's managed half: the game loads these into its own .NET, so they are the same
+# for every system. Paths on the machine that built them are kept out of the files
+build_loader() { # into a directory
+  local project
+  for project in modding/loader modding/api; do
+    dotnet build "$project" -c Release -o "$1" --nologo -v q -clp:NoSummary "-p:PathMap=$root/=/umitoo/"
+  done
+}
+
+# the way in on Linux: libmodhost.so and engine-table.txt
+build_preload() { # into a directory
+  mkdir -p "$1"
+  cc -shared -fPIC -O2 -Wall -Wextra "-ffile-prefix-map=$root/=" -o "$1/libmodhost.so" modding/preload/modhost_preload.c -ldl
+  cp modding/preload/engine-table.txt "$1/"
+  # it is loaded into the game by whatever glibc the player has (or Steam's runtime
+  # has): it must ask for nothing newer than every supported one. 2.17 is CentOS 7's
+  local asks
+  asks="$(glibc_of "$1/libmodhost.so")"
+  if [[ "$(printf '%s\n' "$asks" GLIBC_2.17 | sort -V | tail -1)" != GLIBC_2.17 ]]; then
+    echo "libmodhost.so asks for $asks: build it on an older system" >&2; exit 1
+  fi
+}
+
+build_host() {
+  [[ "$(uname -s)" == Linux ]] || { echo "the host release is built on Linux: its preload library is" >&2; exit 1; }
+  local dir="$out/host" archive="umitoo-host-$version.zip"
+  rm -rf "$dir"; mkdir -p "$dir"
+  build_loader "$dir/loader"
+  build_preload "$dir/preload/linux-x64"
+  cat > "$dir/mod.json" <<JSON
+{
+  "schema": 1,
+  "id": "umitoo.host",
+  "version": "$version",
+  "name": "Umitoo host",
+  "author": "aevv",
+  "description": "the mod host: what the manager starts the game with",
+  "license": "MIT",
+  "source": "https://github.com/aevv/melvor",
+  "host": "$host_needs_manager"
+}
+JSON
+  rm -f "$out/$archive"
+  if command -v zip >/dev/null; then (cd "$dir" && zip -qrX "$out/$archive" .); else (cd "$dir" && 7z a -tzip -bso0 -bsp0 "$out/$archive" .); fi
+  sum "$archive"
+  echo "built $archive ($(du -h "$out/$archive" | cut -f1)) and build/package/host"
+  if git -C "$root" rev-parse HEAD >/dev/null 2>&1; then
+    [[ -z "$(git -C "$root" status --porcelain -- modding)" ]] || echo "note: modding/ has changes that aren't committed, so this is not the build of a commit" >&2
+  fi
+}
+
 for rid in "${rids[@]}"; do
+  if [[ "$rid" == host ]]; then build_host; continue; fi
   case "$rid" in linux-x64|win-x64|osx-arm64|osx-x64) ;; *) echo "not a runtime id this builds: $rid" >&2; exit 2;; esac
   name="umitoo-$version-$rid"
   stage="$out/stage/$name"
@@ -73,10 +140,7 @@ for rid in "${rids[@]}"; do
     home="$stage"; manager="$stage/manager"
   fi
 
-  # the host: the game loads these into its own .NET, so they are the same for every system
-  for project in modding/loader modding/api; do
-    dotnet build "$project" -c Release -o "$home/loader" --nologo -v q -clp:NoSummary
-  done
+  build_loader "$home/loader"
 
   dotnet publish modding/manager -c Release -r "$rid" --self-contained true -o "$manager" --nologo -v q -clp:NoSummary \
     -p:DebugType=none -p:PublishReadyToRun=false
@@ -85,15 +149,7 @@ for rid in "${rids[@]}"; do
 
   case "$rid" in
     linux-*)
-      mkdir -p "$stage/preload"
-      cc -shared -fPIC -O2 -Wall -Wextra -o "$stage/preload/libmodhost.so" modding/preload/modhost_preload.c -ldl
-      cp modding/preload/engine-table.txt "$stage/preload/"
-      # it is loaded into the game by whatever glibc the player has (or Steam's runtime
-      # has): it must ask for nothing newer than every supported one. 2.17 is CentOS 7's
-      asks="$(glibc_of "$stage/preload/libmodhost.so")"
-      if [[ "$(printf '%s\n' "$asks" GLIBC_2.17 | sort -V | tail -1)" != GLIBC_2.17 ]]; then
-        echo "libmodhost.so asks for $asks: build it on an older system" >&2; exit 1
-      fi
+      build_preload "$stage/preload"
       cat > "$stage/umitoo-manager" <<'RUN'
 #!/bin/sh
 # Starts the mod manager that lies beside this file. For Steam's Play button, set the

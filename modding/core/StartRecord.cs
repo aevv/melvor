@@ -28,6 +28,9 @@ namespace Umitoo;
 
 public sealed record StartRecord(bool Ready, bool Closed, string? Mod, string? Phase)
 {
+    /// <summary>The version of the host that wrote the record, from its first line.</summary>
+    public string? Host { get; init; }
+
     public const string FileName = "start.log";
 
     public static string PathIn(string userDirectory) => Path.Combine(userDirectory, "umitoo", FileName);
@@ -75,12 +78,13 @@ public sealed record StartRecord(bool Ready, bool Closed, string? Mod, string? P
             return null;
         }
         bool ready = false, closed = false;
-        string? mod = null, phase = null;
+        string? mod = null, phase = null, host = null;
         foreach (string line in lines)
         {
             string[] words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             switch (words.Length > 0 ? words[0] : "")
             {
+                case "start" when words.Length == 2: host = words[1]; break;
                 case "load" when words.Length == 2: (mod, phase) = (words[1], null); break;
                 case "run" when words.Length == 3: (mod, phase) = (words[2], words[1]); break;
                 case "loaded" or "ran": (mod, phase) = (null, null); break;
@@ -88,7 +92,7 @@ public sealed record StartRecord(bool Ready, bool Closed, string? Mod, string? P
                 case "closed": closed = true; break;
             }
         }
-        return new StartRecord(ready, closed, mod, phase);
+        return new StartRecord(ready, closed, mod, phase) { Host = host };
     }
 
     /// <summary>The last start when it did not finish, else null.</summary>

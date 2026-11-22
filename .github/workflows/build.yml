@@ -3,7 +3,9 @@ name: build
 # Builds everything under modding/ on Linux, Windows and macOS, runs the core's checks
 # and makes that system's package (modding/package.sh), kept as a workflow artifact.
 # Only the Linux package starts the game with mods; the other two are built so that
-# they keep building. release.yml calls this for a tag.
+# they keep building. The Linux job also builds the host release (package.sh host), so
+# that keeps building too: publishing one to the registry is done by hand.
+# release.yml calls this for a tag.
 
 on:
   workflow_dispatch:
@@ -22,7 +24,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            rids: linux-x64
+            rids: linux-x64 host
           - os: windows-latest
             rids: win-x64
           - os: macos-latest

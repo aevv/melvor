@@ -9,6 +9,7 @@
 //   GET  /me, /login, /auth/github/callback, POST /logout   an author's own page, and signing
 //                                     in to it from a browser (author.js, auth.js)
 //   GET  /api/revocations             the signed list that switches off installed copies (revocations.js)
+//   GET  /api/host                    the newest approved release of the mod host itself (list.js)
 // The review queue is on the database host, behind the admin check (../db/admin-mods.js).
 //
 // An upload is unpacked and checked here (zip.js, manifest.js): the manifest's rules,
@@ -24,6 +25,14 @@
 // looks is started from here and runs elsewhere (review.js). Blocking only stops new
 // downloads: the revocation list (revocations.js) is what reaches copies already installed.
 //
+// The mod host is a release too, under the id umitoo.host (manifest.js, HOST_ID): the
+// manager fetches the newest approved one and starts the game with it
+// (modding/core/Hosts.cs). It is taken only from the author who owns the prefix "umitoo",
+// and that row of mod_owners is only ever put there by hand, since the prefix is
+// reserved. Its files are checked as a host's (checkHostFiles), no automatic review is
+// started for it, and it is not on the list of mods. Approving it in the queue is what
+// sends it to players, and blocking it is what takes it back (the revocation list).
+//
 // Settings: the secret MODS_REGISTRY_KEY is the registry's signing key, the text of a key
 // file as `umitoo keygen` writes it (`wrangler secret put MODS_REGISTRY_KEY < <key file>`).
 // Without it nothing can be uploaded.
@@ -32,10 +41,10 @@
 import { MODS_SITE } from "../header.js";
 import { authorOf, browserCallback, browserLogin, browserLogout, fail, json, limited, loginFinish, loginStart, logout, whoami } from "./auth.js";
 import { mePage } from "./author.js";
-import { checkFiles, readManifest } from "./manifest.js";
+import { checkFiles, checkHostFiles, HOST_ID, readManifest } from "./manifest.js";
 import { FILE_NAME, hashHex, makeRelease, MANIFEST_NAME, openSigningKey, releaseJson, sign, signedText } from "./release.js";
 import { archiveName, bytesText, esc, notFound, page, releaseHtml } from "./html.js";
-import { linkJson, listApi, listPage, MOD_API, MOD_PATH, modApi, modPage } from "./list.js";
+import { hostApi, linkJson, listApi, listPage, MOD_API, MOD_PATH, modApi, modPage } from "./list.js";
 import { askForReview } from "./review.js";
 import { revocationsApi } from "./revocations.js";
 import { readZip, unpack, writeZip, ZipError } from "./zip.js";
@@ -83,6 +92,7 @@ export async function serveMods(request, env, ctx, url) {
   if (path === "/api/releases") return upload(request, env, url, ctx);
   if (path === "/api/revocations") return revocationsApi(request, env, await signer(env));
   if (path === "/api/mods") return listApi(request, env, url);
+  if (path === "/api/host") return hostApi(request, env, url);
   if (MOD_API.test(path)) return modApi(request, env, url, MOD_API.exec(path)[1]);
   if (RELEASE_API.test(path)) return releaseApi(request, env, url, RELEASE_API.exec(path)[1]);
   if (path.startsWith("/api/")) return fail(404, "not found");
@@ -135,13 +145,17 @@ export async function upload(request, env, url, ctx, now = Date.now()) {
     return fail(400, `${MANIFEST_NAME} is not UTF-8`);
   }
   const { manifest, problems } = readManifest(text, new Set(files.map((f) => f.path)));
-  if (manifest?.extensions.length && !author.trusted) problems.push("extensions: native code can't be reviewed, so the registry doesn't take it yet");
-  problems.push(...checkFiles(files, author.trusted));
+  // the host's own release: whether this author may send one is settled below, by the prefix
+  const isHost = manifest?.id === HOST_ID;
+  if (isHost) problems.push(...checkHostFiles(files));
+  else {
+    if (manifest?.extensions.length && !author.trusted) problems.push("extensions: native code can't be reviewed, so the registry doesn't take it yet");
+    problems.push(...checkFiles(files, author.trusted));
+  }
   if (problems.length) return json({ error: "the package was refused", problems }, 422);
 
   const db = env.DB, nowS = Math.floor(now / 1000), { id, version } = manifest;
   const prefix = id.split(".")[0];
-  if (RESERVED.has(prefix)) return fail(403, `mod ids can't start with '${prefix}.'`);
   const release = await makeRelease({ id, version, reviewed: false, files: files.map((f) => [f.path, f.bytes]) });
   const uploadHash = await hashHex(new TextEncoder().encode(signedText(release)));
 
@@ -151,6 +165,8 @@ export async function upload(request, env, url, ctx, now = Date.now()) {
     db.prepare("SELECT COUNT(*) AS n FROM mod_releases WHERE author_id = ? AND created_at > ?").bind(author.id, nowS - 86400),
     db.prepare("SELECT COUNT(*) AS n FROM mod_releases WHERE created_at > ?").bind(nowS - 86400),
   ]);
+  // a reserved prefix is nobody's to claim: only the host's id, from the owner set by hand
+  if (RESERVED.has(prefix) && !(isHost && owner.results[0]?.author_id === author.id)) return fail(403, `mod ids can't start with '${prefix}.'`);
   const taken = `'${prefix}.' belongs to another author - use a prefix of your own`;
   if (owner.results[0] && owner.results[0].author_id !== author.id) return fail(403, taken);
   const answer = (row, status) => json({ id, version, state: row.state, url: `${url.origin}/r/${row.code}`, files: files.length }, status);
@@ -180,8 +196,9 @@ export async function upload(request, env, url, ctx, now = Date.now()) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(id, version, author.id, row.code, manifest.name?.trim() || id, manifest.source, commit, text, row.files, await hashHex(archive), archive.length, uploadHash, signed, nowS).run();
       console.log(JSON.stringify({ mods: "upload", id, version, author: author.login, code: row.code, bytes: archive.length }));
-      // the automatic review starts now; the release is installable meanwhile, as unreviewed
-      const asked = askForReview(env, row);
+      // the automatic review starts now; the release is installable meanwhile, as unreviewed.
+      // Not for the host: the review is made for reading a mod
+      const asked = isHost ? Promise.resolve(false) : askForReview(env, row);
       if (ctx) ctx.waitUntil(asked); else await asked;
       return answer(row, 201);
     } catch {
@@ -218,7 +235,7 @@ async function download(env, ctx, code) {
 async function releasePage(env, code) {
   const row = await find(env, code);
   if (!row || row.state === "blocked") return notFound(row && "this release was taken down");
-  const listed = row.state === "approved" ? `<p class="small"><a href="/m/${row.mod_id}">every version of ${esc(row.name)}</a></p>` : "";
+  const listed = row.state === "approved" && row.mod_id !== HOST_ID ? `<p class="small"><a href="/m/${row.mod_id}">every version of ${esc(row.name)}</a></p>` : "";
   return page(row.name, releaseHtml(row, listed));
 }
 

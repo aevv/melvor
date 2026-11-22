@@ -11,6 +11,7 @@
 //
 //   readManifest(text, paths)  -> { manifest, problems }: the fields, and everything wrong
 //   checkFiles(files, trusted) -> problems. files: [{ path, bytes }]
+//   checkHostFiles(files)      -> problems, for a release of the mod host itself (HOST_ID)
 import { isPath } from "./release.js";
 
 const ID = /^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$/;
@@ -170,6 +171,21 @@ export function codeKind(b) {
   // data directory 14 is the CLR header
   if (directories + 15 * 8 > b.length || u32(b, directories - 4) < 15) return "native";
   return u32(b, directories + 14 * 8) !== 0 ? "dotnet" : "native";
+}
+
+// The mod host's own releases (modding/core/Hosts.cs has the archive's layout): the one
+// id that ships the host's assemblies and native code, and that only the owner of its
+// prefix can publish (registry.js).
+export const HOST_ID = "umitoo.host";
+const HOST_NEEDS = ["loader/ModHost.Loader.dll", "loader/Umitoo.Api.dll", "loader/Umitoo.Core.dll"];
+
+export function checkHostFiles(files) {
+  const paths = new Set(files.map((f) => f.path));
+  const problems = HOST_NEEDS.filter((p) => !paths.has(p)).map((p) => `${p} is missing: not a host`);
+  for (const { path } of files) {
+    if (path !== "mod.json" && !path.startsWith("loader/") && !path.startsWith("preload/")) problems.push(`${path} is not part of a host: only mod.json, loader/ and preload/`);
+  }
+  return problems;
 }
 
 // files: [{ path, bytes }]. trusted: an author allowed to ship native code.

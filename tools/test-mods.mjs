@@ -1,7 +1,8 @@
 // Checks for the mod registry (site/src/mods/: zip.js, manifest.js, auth.js, registry.js,
 // and the review queue in site/src/db/admin-mods.js): reading and writing archives, what
 // a manifest and a package are refused for, sign-in against a stand-in for GitHub, an
-// upload from start to finish, the direct link and its download, and the queue's actions.
+// upload from start to finish, the direct link and its download, the queue's actions, and
+// a release of the mod host itself.
 // Usage: node tools/test-mods.mjs [--cli]
 // Runs against an in-memory database made from the migration, a stand-in bucket and a key
 // made here; nothing touches the network and no game files are needed. python3 reads the
@@ -16,7 +17,7 @@ import { deflateRawSync } from "node:zlib";
 import { serveAdmin } from "../site/src/db/admin.js";
 import { modsAdmin } from "../site/src/db/admin-mods.js";
 import { requestKind } from "../site/src/stats.js";
-import { checkFiles, codeKind, compareVersions, isRange, readManifest, sourceRepo } from "../site/src/mods/manifest.js";
+import { checkFiles, checkHostFiles, codeKind, compareVersions, HOST_ID, isRange, readManifest, sourceRepo } from "../site/src/mods/manifest.js";
 import { archiveKey, MAX_ARCHIVE, serveMods, upload } from "../site/src/mods/registry.js";
 import { parseRelease, verify } from "../site/src/mods/release.js";
 import { find as findRevoked, parseRevocations, verify as verifyRevocations } from "../site/src/mods/revocations.js";
@@ -573,6 +574,63 @@ check("logout (browser): forgets the session and the cookie", res.status === 303
   env.GITHUB_CLIENT_SECRET = saved;
 }
 check("list: links to the author's page", (await (await call("/")).text()).includes(`href="/me"`));
+
+// --- the mod host's own release
+{
+  const HOSTMOD = { schema: 1, id: HOST_ID, version: "0.6.1", name: "Umitoo host", license: "MIT", source: "https://github.com/Tester/umitoo", host: ">=0.6.0" };
+  const hostPack = (version = "0.6.1", files = {}) => zipOf({
+    "mod.json": JSON.stringify({ ...HOSTMOD, version }), "loader/ModHost.Loader.dll": DLL, "loader/Umitoo.Api.dll": DLL, "loader/Umitoo.Core.dll": DLL,
+    "preload/linux-x64/libmodhost.so": ELF, "preload/linux-x64/engine-table.txt": "4.6.1 0x1234", ...files,
+  });
+  const act = (version, action, note = "") => admin(`/admin/mods/${HOST_ID}/${version}`, { method: "POST", body: new URLSearchParams({ action, note }), headers: { origin: DBHOST } });
+  const hostRows = () => sqlite.prepare("SELECT COUNT(*) AS n FROM mod_releases WHERE mod_id = ?").get(HOST_ID).n;
+  const asked = github.dispatched.length;
+  check("host files: what a host must and may hold", checkHostFiles([{ path: "mod.json" }, { path: "loader/ModHost.Loader.dll" }, { path: "loader/Umitoo.Api.dll" }, { path: "loader/Umitoo.Core.dll" }, { path: "preload/linux-x64/libmodhost.so" }]).length === 0
+    && /Umitoo\.Core\.dll is missing/.test(checkHostFiles([{ path: "mod.json" }, { path: "loader/ModHost.Loader.dll" }, { path: "loader/Umitoo.Api.dll" }]).join())
+    && /not part of a host/.test(checkHostFiles([{ path: "mod.json" }, { path: "loader/ModHost.Loader.dll" }, { path: "loader/Umitoo.Api.dll" }, { path: "loader/Umitoo.Core.dll" }, { path: "run.sh" }]).join()));
+  res = await send(hostPack());
+  check("host: nobody can send one while the prefix has no owner", res.status === 403 && /can't start with 'umitoo\.'/.test((await res.json()).error) && hostRows() === 0);
+  sqlite.prepare("INSERT INTO mod_owners (prefix, author_id, created_at) VALUES ('umitoo', 1001, 0)").run();
+  sqlite.prepare("UPDATE mod_authors SET banned = 0 WHERE id = 1002").run();
+  const other = (await (await call("/api/login/finish", form({ device_code: "dev-other" }))).json()).token;
+  res = await send(hostPack(), { token: other });
+  check("host: nor anyone but the owner put there by hand", other && res.status === 403 && hostRows() === 0, String(res.status));
+  sqlite.prepare("UPDATE mod_authors SET banned = 1 WHERE id = 1002").run();
+  res = await send(pack({ "mod.json": JSON.stringify({ ...MOD, id: "umitoo.speed" }) }));
+  check("host: the owner can send the host and nothing else under the prefix", res.status === 403);
+  res = await send(hostPack("0.6.1", { "run.sh": "#!/bin/sh" }));
+  check("host: only a host's files", res.status === 422 && /not part of a host/.test((await res.json()).problems.join()) && hostRows() === 0);
+  res = await send(hostPack());
+  body = await res.json();
+  await Promise.all(ctx.waits);
+  const hostRow = (version) => sqlite.prepare("SELECT * FROM mod_releases WHERE mod_id = ? AND version = ?").get(HOST_ID, version);
+  check("host: the owner's is taken, native code and the host's assemblies included, and queued", res.status === 201 && body.state === "queued" && hostRows() === 1
+    && JSON.parse(hostRow("0.6.1").files).some((f) => f[0] === "preload/linux-x64/libmodhost.so"), JSON.stringify(body));
+  check("host: no automatic review is started for it", github.dispatched.length === asked);
+  check("host: not offered until a person approves it", (await call("/api/host")).status === 404);
+  html = await (await admin(`/admin/mods/${HOST_ID}/0.6.1`)).text();
+  check("host: the queue says what approving it does", html.includes("this is the mod host itself"));
+  await act("0.6.1", "approve");
+  res = await call("/api/host");
+  body = await res.json();
+  check("host: then it is, in a mod's shape", res.status === 200 && body.id === HOST_ID && body.version === "0.6.1" && body.host === ">=0.6.0" && body.author === "Tester"
+    && body.download === `${HOST}/r/${hostRow("0.6.1").code}/download` && body.page === `${HOST}/r/${hostRow("0.6.1").code}` && res.headers.get("cache-control") === "public, max-age=60"
+    && (await call("/api/host", { method: "POST" })).status === 405, JSON.stringify(body));
+  check("host: it is not a mod on the list", !(await mods()).some((m) => m.id === HOST_ID) && !(await (await call("/")).text()).includes(HOST_ID)
+    && (await call(`/m/${HOST_ID}`)).status === 404 && (await call(`/api/mods/${HOST_ID}`)).status === 404
+    && !(await (await call(`/r/${hostRow("0.6.1").code}`)).text()).includes(`href="/m/`));
+  const got = readZip(new Uint8Array(await (await call(`/r/${hostRow("0.6.1").code}/download`)).arrayBuffer()));
+  const hostRelease = parseRelease(new TextDecoder().decode(await unpack(got.find((e) => e.path === "release.json"))));
+  check("host: its download is signed as reviewed, every file listed", hostRelease.reviewed && hostRelease.id === HOST_ID && (await verify(hostRelease, [PUBLIC])) === null
+    && [...hostRelease.files.keys()].join("|") === "loader/ModHost.Loader.dll|loader/Umitoo.Api.dll|loader/Umitoo.Core.dll|mod.json|preload/linux-x64/engine-table.txt|preload/linux-x64/libmodhost.so", [...hostRelease.files.keys()].join("|"));
+  res = await send(hostPack("0.6.2"));
+  await act("0.6.2", "approve");
+  check("host: the newest approved one is offered", res.status === 201 && (await (await call("/api/host")).json()).version === "0.6.2");
+  await act("0.6.2", "block", "broke the shader mods");
+  const revokedNow = parseRevocations(await (await call("/api/revocations")).text());
+  check("host: blocking one takes it back: the one before it is offered, and installed copies are revoked", (await (await call("/api/host")).json()).version === "0.6.1"
+    && findRevoked(revokedNow, HOST_ID, "0.6.2", true)?.reason === "broke the shader mods" && findRevoked(revokedNow, HOST_ID, "0.6.1", true) === null);
+}
 
 check("logout forgets the session", (await call("/api/logout", { method: "POST", headers: auth() })).status === 200 && (await call("/api/whoami", { headers: auth() })).status === 401);
 check("nothing but GitHub was called", github.seen.every((u) => u.startsWith("https://github.com/login/") || u.startsWith("https://api.github.com/")));

@@ -7,6 +7,7 @@
 //   GET /api/releases/<code>   one release by its direct link, reviewed or not
 //   GET <download>             the archive, its signed release.json inside
 //   GET /api/revocations       the signed list (Revocations.cs)
+//   GET /api/host              the newest reviewed host release (Hosts.cs), a mod's shape
 //
 // What the registry answers is not believed further than it has to be: an id and a
 // version must be ones a manifest could have, a download must be on the registry's own
@@ -103,6 +104,16 @@ public sealed class RegistryClient : IDisposable
         JsonElement root = doc.RootElement;
         bool reviewed = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("reviewed", out JsonElement r) && r.ValueKind == JsonValueKind.True;
         return Read(root, reviewed);
+    }
+
+    /// <summary>The newest reviewed host release; null when the registry has none.</summary>
+    public async Task<RegistryMod?> HostAsync(CancellationToken cancel = default)
+    {
+        string? text = await GetAsync("/api/host", cancel, missingIsNull: true);
+        if (text == null) return null;
+        using JsonDocument doc = Json(text);
+        RegistryMod host = Read(doc.RootElement, reviewed: true);
+        return host.Id == ModStore.HostId ? host : throw new RegistryException("the registry's host is not one");
     }
 
     /// <summary>A release's archive.</summary>

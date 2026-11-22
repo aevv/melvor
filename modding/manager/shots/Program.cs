@@ -149,8 +149,29 @@ try
     InstalledRow Row(string id) => model.Installed.First(r => r.Id == id);
 
     Check(model.Installed.Count == 6 && model.Browse.Count == 0 && model.InstalledTitle == "installed (6)", "before the registry answers: what is on disk");
+    // a host newer than the one beside the manager (core/Hosts.cs)
+    {
+        string dir = Path.Combine(root, "host-src");
+        Directory.CreateDirectory(Path.Combine(dir, "loader"));
+        Directory.CreateDirectory(Path.Combine(dir, "preload", "linux-x64"));
+        foreach (string file in new[] { "loader/ModHost.Loader.dll", "loader/Umitoo.Api.dll", "preload/linux-x64/libmodhost.so" }) File.WriteAllText(Path.Combine(dir, file), "host");
+        File.WriteAllText(Path.Combine(dir, "mod.json"), $$"""{ "schema": 1, "id": "{{ModStore.HostId}}", "version": "9.9.0" }""");
+        Release hostRelease = Release.Make(Manifest.ReadDirectory(dir), reviewed: true);
+        hostRelease.Sign(key);
+        File.WriteAllText(Path.Combine(dir, Release.FileName), hostRelease.ToJson());
+        Package.Write(dir, Path.Combine(root, "host.zip"));
+        routes["/api/host"] = () => (200, System.Text.Encoding.UTF8.GetBytes(Json(ModStore.HostId, "9.9.0", "Umitoo host", "", "host111111")));
+        Serve("host111111", File.ReadAllBytes(Path.Combine(root, "host.zip")));
+    }
+    Check(model.GameLine.EndsWith($"host {LoadPlan.HostVersion}"), "before a host is fetched, the one beside the manager: " + model.GameLine);
     Wait(model.RefreshAsync());
     Check(model.Browse.Count == 5 && model.Status.StartsWith("5 mods on the registry · 1 update · the revocation list was updated"), "refresh: " + model.Status);
+    Check(model.Status.EndsWith("host 9.9.0 is ready for the next start") && model.GameLine.EndsWith("host 9.9.0") && model.Browse.All(b => b.Mod.Id != ModStore.HostId), "refresh: a newer host is fetched, and is the one a start would use: " + model.Status);
+    // the rest is about the host beside the manager again
+    routes.Remove("/api/host");
+    Directory.Delete(Path.Combine(store.Root, "host"), recursive: true);
+    Wait(model.RefreshAsync());
+    Check(model.GameLine.EndsWith($"host {LoadPlan.HostVersion}"), "a fetched host that is gone is not missed: " + model.GameLine);
     Check(Row("aevv.crt") is { HasUpdate: true, UpdateText: "update to 0.2.0", Review: "reviewed", Enabled: true, HasProblem: false }, "an update is offered");
     Check(Row("someone.minimap") is { Review: "unreviewed", ReviewIsBad: true, HasProblem: false } && Row("aevv.xpboost").IsCheat, "unreviewed and cheat are marked");
     Check(Row("bad.actor") is { Review: "revoked", HasStop: true } bad && bad.Problem == "won't load: revoked by the registry: found to send your login somewhere else", "a revoked mod says why: " + Row("bad.actor").Problem);

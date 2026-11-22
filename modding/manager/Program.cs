@@ -21,8 +21,10 @@
 // over it (Model.cs is what the window shows, MainWindow.axaml how).
 //
 // It keeps its own directory (UMITOO_DATA, see core/ModStore.cs), talks to the registry
-// (UMITOO_REGISTRY) without an account, and uses the host that lies beside it
-// (UMITOO_HOME, see core/Launcher.cs). modding/build.sh builds it into
+// (UMITOO_REGISTRY) without an account, and starts the game with the host that lies
+// beside it (UMITOO_HOME, see core/Launcher.cs) or a newer one it fetched from the
+// registry (core/Hosts.cs; never waited for: --play starts with what is there and
+// fetches for next time while the game runs). modding/build.sh builds it into
 // build/modhost/manager; modding/manager.sh runs that.
 using System;
 using System.Diagnostics;
@@ -83,6 +85,19 @@ internal static class Program
         }
     }
 
+    private static async System.Threading.Tasks.Task<string?> FetchHost(ModStore store, HostFiles bundled)
+    {
+        try
+        {
+            using var registry = new RegistryClient();
+            return await HostUpdate.TryFetchAsync(registry, store, bundled).ConfigureAwait(false);
+        }
+        catch (RegistryException e)
+        {
+            return "the host was not updated: " + e.Message;
+        }
+    }
+
     private static int Play(string[] args)
     {
         int split = Array.IndexOf(args, "--");
@@ -96,9 +111,12 @@ internal static class Program
         try
         {
             var store = new ModStore();
+            HostFiles bundled = HostFiles.Find();
             bool safe = false;
             if (!plain)
             {
+                // a fetched host whose first start nobody saw the end of
+                if (!Launcher.GameRunning() && store.SettleHost() is { } gaveUp) Console.Error.WriteLine("umitoo-manager: " + gaveUp);
                 if (StartRecord.Failed(store.UserDirectory) is { } failed)
                 {
                     safe = true;
@@ -113,8 +131,13 @@ internal static class Program
                     }
                 }
             }
-            using Process game = Launcher.Start(GameInstall.Find(), HostFiles.Find(), store, modded: !plain, safe: safe, engineArgs: engine);
-            Launcher.Watch(game, store, modded: !plain).GetAwaiter().GetResult();
+            HostFiles host = store.Host(bundled);
+            if (!plain && host.Fetched != null) Console.Error.WriteLine($"umitoo-manager: host {host.Version}, fetched from the registry");
+            using Process game = Launcher.Start(GameInstall.Find(), host, store, modded: !plain, safe: safe, engineArgs: engine);
+            // a newer host, for the next start: the game is already on its way
+            System.Threading.Tasks.Task<string?> fetching = plain ? System.Threading.Tasks.Task.FromResult<string?>(null) : FetchHost(store, bundled);
+            if (Launcher.Watch(game, store, modded: !plain).GetAwaiter().GetResult() is { } said) Console.Error.WriteLine("umitoo-manager: " + said);
+            if (fetching.Wait(TimeSpan.FromSeconds(5)) && fetching.Result is { } fetched) Console.Error.WriteLine("umitoo-manager: " + fetched);
             return game.ExitCode;
         }
         catch (LaunchException e)

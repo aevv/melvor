@@ -28,7 +28,9 @@ work="$(mktemp -d)"
 trap 'modding/test.sh stop >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 tar -C "$work" -xzf "$archive"
 home="$(echo "$work"/umitoo-*)"
-clean=(env -u UMITOO_HOME -u DOTNET_ROOT PATH=/usr/bin:/bin UMITOO_DATA="$work/store")
+# UMITOO_HOST_UPDATES=0: this is about the host in the package, whatever the registry has
+# (host-update-check.sh is the one about a fetched host)
+clean=(env -u UMITOO_HOME -u DOTNET_ROOT PATH=/usr/bin:/bin UMITOO_DATA="$work/store" UMITOO_HOST_UPDATES=0)
 
 # a release as a player's browser downloads it, installed by the packaged manager
 link="$(curl -fsS "$registry/api/mods/aevv.devtools" | grep -o '"download":"[^"]*"' | head -1 | cut -d'"' -f4)"

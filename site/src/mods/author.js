@@ -8,6 +8,7 @@
 // is the reviewer's working notes, and would tell someone hiding something what was seen.
 import { authorOfCookie } from "./auth.js";
 import { bytesText, day, esc, page } from "./html.js";
+import { HOST_ID } from "./manifest.js";
 
 const STATES = {
   queued: "waiting for review", approved: "reviewed", rejected: "not approved", blocked: "taken down",
@@ -29,7 +30,7 @@ export async function mePage(request, env) {
   const rows = found.results.map((r) => {
     const badge = `<span class="badge${r.state === "blocked" ? " flag-demo-locked" : ""}">${STATES[r.state] ?? esc(r.state)}</span>`;
     const title = r.state === "blocked" ? esc(r.name) : `<a href="/r/${r.code}">${esc(r.name)}</a>`;
-    const listed = r.state === "approved" ? ` · <a href="/m/${r.mod_id}">listed</a>` : "";
+    const listed = r.state === "approved" && r.mod_id !== HOST_ID ? ` · <a href="/m/${r.mod_id}">listed</a>` : "";
     return `<li>${title} <span class="muted small"><code>${esc(r.mod_id)}</code> ${esc(r.version)}</span> ${badge}
       <br><span class="muted small">sent ${day(r.created_at)} · ${bytesText(r.size)} · ${r.downloads} download${r.downloads === 1 ? "" : "s"}${listed}</span>
       ${r.note ? `<br><span class="small">reviewer's note: ${esc(r.note)}</span>` : ""}</li>`;

@@ -22,7 +22,7 @@
 //
 // service: the request is the review's runner (admin.js). It gets the JSON views, the
 // package and the review post, and nothing a person's session can do.
-import { isId, isVersion, sourceRepo } from "../mods/manifest.js";
+import { HOST_ID, isId, isVersion, sourceRepo } from "../mods/manifest.js";
 import { archiveKey, archiveName, bytesText, MODS_SITE, signedReleaseJson } from "../mods/registry.js";
 import { askForReview, latestReview, readReview, saveReview } from "../mods/review.js";
 import { day } from "./banks.js";
@@ -229,6 +229,7 @@ async function onePage(env, site, row, ui) {
     ${crumbs(site, [ADMIN, MODS])}
     <h1>${esc(row.name)} ${esc(row.version)}</h1>
     <p class="muted small"><code>${esc(row.mod_id)}</code> · ${badge(row.state)}</p>
+    ${row.mod_id === HOST_ID ? `<p class="note">this is the mod host itself, not a mod. approving it sends it to every player's manager, which starts the game with it from then on. blocking it takes it back</p>` : ""}
     ${table(["", ""], facts.map(([k, v]) => [k, v]), { cls: "admin", cards: false })}
     <div class="admin-acts">${actions.map((a) => button(row, a)).join("")}</div>
     <p class="muted small">${revokedLine(row)}</p>

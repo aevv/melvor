@@ -38,7 +38,8 @@ was built with, and reads just as well for a person.
 
 The mod manager for players is on the
 [releases page](https://github.com/aevv/melvor/releases): one archive with the manager
-and the host, nothing else to install.
+and the host, nothing else to install. The manager fetches a newer host by itself when
+there is one, so a fix to the host doesn't need a new download.
 
 **Linux only for now.** Windows and macOS packages are built on every change so that
 they keep building, but the game can't be started with mods on those two yet, so they
@@ -90,6 +91,7 @@ exists only on Linux. You need the game installed through Steam and the .NET 10 
     modding/umitoo new yourname.mymod      # a new mod project
     modding/manager.sh                     # the manager's window
     modding/package.sh linux-x64           # the download a player gets, in build/package
+    modding/package.sh host                # the host alone, as a release for the registry
 
 Mods run inside the game with everything the game can do. The host loads only releases
 signed by the registry unless developer mode is on; `SECURITY.md` says what that does

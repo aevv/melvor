@@ -90,7 +90,9 @@ public sealed class ManagerModel : Notifier
     private readonly ModStore _store;
     private readonly RegistryClient _registry;
     private readonly GameInstall? _game;
-    private readonly HostFiles _host;
+    // the host beside the manager, and the one a start would use now (ModStore.Host)
+    private readonly HostFiles _bundled;
+    private HostFiles _host;
     private IReadOnlyList<RegistryMod> _listed = Array.Empty<RegistryMod>();
     private bool _listLoaded;
 
@@ -99,9 +101,12 @@ public sealed class ManagerModel : Notifier
     /// <summary>gameRunning: Launcher.GameRunning unless a check stands in for it.</summary>
     public ManagerModel(ModStore store, RegistryClient registry, GameInstall? game, HostFiles host, Func<bool>? gameRunning = null)
     {
-        (_store, _registry, _game, _host) = (store, registry, game, host);
+        (_store, _registry, _game, _bundled, _host) = (store, registry, game, host, host);
         _gameRunning = gameRunning ?? Launcher.GameRunning;
+        // a fetched host whose first start nobody saw the end of
+        string? gaveUp = _gameRunning() ? null : _store.SettleHost();
         Reload();
+        if (gaveUp != null) Say(gaveUp, error: true);
     }
 
     public ObservableCollection<InstalledRow> Installed { get; } = new();
@@ -112,7 +117,7 @@ public sealed class ManagerModel : Notifier
 
     public string GameLine => (_game == null
         ? "game not found (is it installed through Steam?)"
-        : $"game build {_game.Build?.Major.ToString() ?? "unknown"} · host {LoadPlan.HostVersion}")
+        : $"game build {_game.Build?.Major.ToString() ?? "unknown"} · host {_host.Version}")
         + (Profiles.Count > 1 ? $" · profile {_store.Profile}" : "");
     public string RegistryHost => new Uri(_registry.Url).Host;
 
@@ -197,7 +202,8 @@ public sealed class ManagerModel : Notifier
     private void Reload()
     {
         StoreListing listing = _store.Installed();
-        LoadPlan plan = LoadPlan.Make(listing.Mods.Where(m => m.Enabled && m.Refusal == null).Select(m => m.Manifest), _game?.Build);
+        _host = _store.Host(_bundled);
+        LoadPlan plan = LoadPlan.Make(listing.Mods.Where(m => m.Enabled && m.Refusal == null).Select(m => m.Manifest), _game?.Build, hostVersion: _host.Version);
         Dictionary<string, string> refused = plan.Refused.GroupBy(p => p.Mod.Id).ToDictionary(g => g.Key, g => g.First().Reason);
 
         Installed.Clear();
@@ -229,8 +235,8 @@ public sealed class ManagerModel : Notifier
     {
         if (mod.Game != null && _game?.Build is { } build && VersionRange.TryParse(mod.Game, out VersionRange game) && !game.Holds(build))
             return $"made for game build {mod.Game}, yours is {build.Major}: it won't load";
-        if (mod.Host != null && VersionRange.TryParse(mod.Host, out VersionRange host) && !host.Holds(LoadPlan.HostVersion))
-            return $"needs host {mod.Host}, this is {LoadPlan.HostVersion}: it won't load";
+        if (mod.Host != null && VersionRange.TryParse(mod.Host, out VersionRange host) && !host.Holds(_host.Version))
+            return $"needs host {mod.Host}, this is {_host.Version}: it won't load";
         return null;
     }
 
@@ -271,7 +277,7 @@ public sealed class ManagerModel : Notifier
         }
     }
 
-    /// <summary>The registry's list and its revocation list. Run at start and by the refresh button.</summary>
+    /// <summary>The registry's list, its revocation list and a newer host if it has one. Run at start and by the refresh button.</summary>
     public Task RefreshAsync() => Do($"asking {RegistryHost}", async () =>
     {
         _listed = await _registry.ListAsync();
@@ -286,6 +292,8 @@ public sealed class ManagerModel : Notifier
         {
             revoked = " · the revocation list was not updated: " + e.Message;
         }
+        // for the next start: a game that is running keeps the host it was started with
+        if (await HostUpdate.TryFetchAsync(_registry, _store, _bundled) is { } host) revoked += " · " + host;
         Reload();
         int updates = Installed.Count(r => r.HasUpdate);
         return $"{_listed.Count} mod{(_listed.Count == 1 ? "" : "s")} on the registry" + (updates > 0 ? $" · {updates} update{(updates == 1 ? "" : "s")}" : "") + revoked;
@@ -489,11 +497,13 @@ public sealed class ManagerModel : Notifier
     // of the start, and both lists again at the end (new backups, a start that failed).
     private async Task Stay(Process game, bool modded)
     {
-        Task watch = Launcher.Watch(game, _store, modded);
+        Task<string?> watch = Launcher.Watch(game, _store, modded);
         if (modded) await WatchStart(game);
-        await watch;
+        string? gaveUp = await watch;
         game.Dispose();
-        if (!Busy) Reload();
+        if (Busy) return;
+        Reload();
+        if (gaveUp != null) Say(gaveUp, error: true);
     }
 
     // The host's own summary line, once the game has written it: how many mods it loaded

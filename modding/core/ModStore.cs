@@ -7,6 +7,7 @@
 //   <root>/off/<id>/      the ones switched off, whole, ready to move back
 //   <root>/backups/       copies of the game's saves (SaveBackup.cs)
 //   <root>/profile, profiles/, removed/    named sets of mods (Profiles.cs)
+//   <root>/host/          newer hosts fetched from the registry (Hosts.cs)
 //   <root>/logs/          the game's output from the last start
 //   <root>/tmp/           an install in progress; emptied at the next one
 //
@@ -116,8 +117,8 @@ public sealed partial class ModStore
     /// What the host will do with the mods that are switched on: the order, and which it
     /// will refuse and why (LoadPlan.cs), on top of the ones that fail the release check.
     /// </summary>
-    public LoadPlan Plan(SemVer? gameBuild) =>
-        LoadPlan.Make(Installed().Mods.Where(m => m.Enabled && m.Refusal == null).Select(m => m.Manifest), gameBuild);
+    public LoadPlan Plan(SemVer? gameBuild, SemVer? hostVersion = null) =>
+        LoadPlan.Make(Installed().Mods.Where(m => m.Enabled && m.Refusal == null).Select(m => m.Manifest), gameBuild, hostVersion: hostVersion);
 
     /// <summary>
     /// Installs a release from its archive, in place of whatever version of that mod is
@@ -144,6 +145,7 @@ public sealed partial class ModStore
                 throw new StoreException($"{Manifest.FileName}: {e.Message}");
             }
             if (manifest.Kind != ModKind.Schema1) throw new StoreException($"not a mod: no {Manifest.FileName} with \"schema\": 1");
+            if (manifest.Id == HostId) throw new StoreException("that is the mod host, not a mod: the manager fetches it by itself");
             ReleaseCheck check = Release.Check(manifest, _trusted, Revoked());
             if (check.Refusal(developerMode: false) is { } refusal) throw new StoreException(refusal);
             if ((expectId != null && manifest.Id != expectId) || (expectVersion != null && manifest.VersionText != expectVersion))

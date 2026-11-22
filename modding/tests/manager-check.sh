@@ -35,6 +35,7 @@ host="$root/build/modhost"
 export MELVOR_DIR="$game"
 if [[ "\${1:-}" == "--profile" ]]; then shift; source "$root/modding/profile.sh"; fi
 export UMITOO_DATA="$out/store"
+export UMITOO_HOST_UPDATES=0  # this repo's host, whatever the registry has
 exec "$dotnet" "$root/build/modhost/manager/umitoo-manager.dll" --play -- "\$@"
 LAUNCH
 chmod +x "$out/launch.sh"

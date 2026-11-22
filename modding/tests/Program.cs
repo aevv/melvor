@@ -1,6 +1,7 @@
 // Checks the core library: versions and ranges, mod.json reading, the load plan, the
 // game's install, settings, signing keys, release.json, the archive and unpacking
-// one, the manager's store, the saves backup, the launch and the registry's client.
+// one, the manager's store, the saves backup, the launch, the registry's client and
+// a host fetched from the registry.
 // No game files needed:  mise exec -- dotnet run --project modding/tests
 using System;
 using System.Collections.Generic;
@@ -781,6 +782,110 @@ try
         Check(threw, "registry: an address that isn't https is refused: " + address);
     }
     new RegistryClient("http://127.0.0.1:8787").Dispose();
+
+    // --- a host fetched from the registry (Hosts.cs)
+    byte[] HostArchive(string version, bool reviewed = true, string more = "", string id = ModStore.HostId, bool whole = true, SigningKey? with = null)
+    {
+        string dir = Path.Combine(root, "host-src" + r++);
+        Directory.CreateDirectory(Path.Combine(dir, "loader"));
+        Directory.CreateDirectory(Path.Combine(dir, "preload", "linux-x64"));
+        File.WriteAllText(Path.Combine(dir, "loader", "ModHost.Loader.dll"), "loader " + version);
+        File.WriteAllText(Path.Combine(dir, "loader", "Umitoo.Api.dll"), "api");
+        if (whole) File.WriteAllText(Path.Combine(dir, "preload", "linux-x64", "libmodhost.so"), "so");
+        File.WriteAllText(Path.Combine(dir, "mod.json"), $$"""{ "schema": 1, "id": "{{id}}", "version": "{{version}}"{{more}} }""");
+        Release made = Release.Make(Manifest.ReadDirectory(dir), reviewed);
+        made.Sign(with ?? key);
+        File.WriteAllText(Path.Combine(dir, Release.FileName), made.ToJson());
+        string file = Path.Combine(root, "host" + r++ + ".zip");
+        Package.Write(dir, file);
+        return File.ReadAllBytes(file);
+    }
+    string hostsDir = Path.Combine(store.Root, "host");
+    string HostNow() => store.Host(hostFiles) is var now && now.Fetched == null ? "beside" : now.Version.ToString();
+    Check(hostFiles.Version == LoadPlan.HostVersion && hostFiles.Fetched == null && HostNow() == "beside", "host: the one beside the manager has the manager's version, and is used when nothing was fetched");
+    HostFiles keptHost = store.KeepHost(HostArchive("9.1.0"), "9.1.0", hostFiles);
+    Check(keptHost is { Problem: null } && keptHost.Version == SemVer.Parse("9.1.0") && keptHost.Home == Path.Combine(hostsDir, "9.1.0") && keptHost.Preload == Path.Combine(keptHost.Home, "preload", "linux-x64", "libmodhost.so")
+        && HostNow() == "9.1.0", "host: a reviewed host release is kept, and is the one a start uses");
+    Check(LoadPlan.Make(new[] { Mod("h.new", extra: """, "host": ">=9.1" """) }, null, hostVersion: store.Host(hostFiles).Version).Order.Count == 1
+        && LoadPlan.Make(new[] { Mod("h.new", extra: """, "host": ">=9.1" """) }, null).Order.Count == 0, "host: a mod's host range is checked against the host that will run");
+    Check(StoreProblem(() => store.KeepHost(HostArchive("9.2.0", reviewed: false), "9.2.0", hostFiles))?.Contains("not a reviewed release") == true, "host: an unreviewed one is never taken");
+    Check(StoreProblem(() => store.KeepHost(HostArchive("9.2.0", id: "a.host"), "9.2.0", hostFiles))?.Contains("not a host release") == true, "host: a mod is not a host");
+    Check(StoreProblem(() => store.KeepHost(HostArchive("9.3.0"), "9.2.0", hostFiles))?.Contains("is host 9.3.0, not 9.2.0") == true, "host: not the version the registry said");
+    Check(StoreProblem(() => store.KeepHost(HostArchive("9.2.0", with: SigningKey.Generate()), "9.2.0", hostFiles))?.Contains("doesn't trust") == true, "host: signed by another key");
+    Check(StoreProblem(() => store.KeepHost(HostArchive("9.2.0", whole: false), "9.2.0", hostFiles))?.Contains("preload") == true, "host: half a host");
+    Check(StoreProblem(() => store.KeepHost(HostArchive("9.2.0", more: """, "host": ">=99" """), "9.2.0", hostFiles))?.Contains("needs manager >=99") == true, "host: one that needs a newer manager");
+    Check(StoreProblem(() => store.KeepHost("not a zip"u8.ToArray(), "9.2.0", hostFiles))?.StartsWith("not a package") == true, "host: not an archive");
+    Check(HostNow() == "9.1.0" && Directory.GetDirectories(hostsDir).Select(Path.GetFileName).SequenceEqual(new[] { "9.1.0" }), "host: a refused one leaves what is kept as it was");
+    Check(StoreProblem(() => store.Install(HostArchive("9.1.0")))?.Contains("not a mod") == true && store.Installed().Find(ModStore.HostId) == null, "host: it can't be installed as a mod");
+    store.KeepHost(HostArchive("0.0.1"), "0.0.1", hostFiles);
+    Directory.Move(Path.Combine(hostsDir, "9.1.0"), Path.Combine(root, "host-aside"));
+    Check(HostNow() == "beside", "host: one older than the one beside the manager is not used");
+    Directory.Move(Path.Combine(root, "host-aside"), Path.Combine(hostsDir, "9.1.0"));
+
+    // a first start with a fetched host is a trial
+    string trialFile = Path.Combine(hostsDir, "trial");
+    store.KeepHost(HostArchive("9.2.0"), "9.2.0", hostFiles);
+    File.Delete(StartRecord.PathIn(userDir));
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    Check(File.Exists(trialFile) && store.SettleHost(1)?.Contains("host 9.2.0 didn't get the game started") == true && store.HostIsBad(SemVer.Parse("9.2.0")) && HostNow() == "9.1.0" && !File.Exists(trialFile),
+        "host trial: the game went down before the host's first line: given up on, and the one before it is used");
+    store.HostStarting(store.Host(hostFiles), safe: true);
+    Check(store.SettleHost(1) == null && HostNow() == "9.1.0", "host trial: in safe mode the host writes no record, so nothing is held against it");
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    Check(store.SettleHost(0) == null && HostNow() == "9.1.0", "host trial: nor when the game closed cleanly");
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    StartRecord.Begin(userDir, "9.1.0"); StartRecord.Step(userDir, "load a.b");
+    Check(StartRecord.Read(userDir) is { Host: "9.1.0" } && store.SettleHost(1) == null && HostNow() == "9.1.0" && StartRecord.Failed(userDir) is { Mod: "a.b" }, "host trial: a start that failed while a mod was loading is the mod's, and stays a crash");
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    StartRecord.Begin(userDir, "0.1.0");
+    File.SetLastWriteTimeUtc(StartRecord.PathIn(userDir), DateTime.UtcNow.AddMinutes(-5));
+    Check(store.SettleHost(0) == null && HostNow() == "9.1.0", "host trial: a record from an earlier start is not this one's");
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    StartRecord.Begin(userDir, "9.1.0"); StartRecord.Step(userDir, "ready");
+    Check(store.SettleHost(0) == null && HostNow() == "9.1.0", "host trial: the game got up");
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    Check(!File.Exists(trialFile), "host trial: and after that a start is not a trial any more");
+    store.KeepHost(HostArchive("9.3.0"), "9.3.0", hostFiles);
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    StartRecord.Begin(userDir, "9.3.0");
+    Check(store.SettleHost(null)?.Contains("host 9.3.0") == true && HostNow() == "9.1.0" && StartRecord.Failed(userDir) == null && StartRecord.Read(userDir) is { Closed: true },
+        "host trial: a start that ended between mods before the game was up is the host's, and is not counted as a crash");
+    store.HostStarting(hostFiles, safe: false);
+    Check(!File.Exists(trialFile) && store.SettleHost(1) == null, "host trial: the host beside the manager is never on trial");
+    File.Delete(StartRecord.PathIn(userDir));
+
+    // changed on disk, the newest three, and revoked
+    store.KeepHost(HostArchive("9.4.0"), "9.4.0", hostFiles);
+    Check(HostNow() == "9.4.0" && string.Join(" ", Directory.GetDirectories(hostsDir).Select(Path.GetFileName).OrderBy(d => d, StringComparer.Ordinal)) == "9.2.0 9.3.0 9.4.0", "host: the three newest are kept");
+    store.KeepHost(HostArchive("9.1.0"), "9.1.0", hostFiles);
+    Check(!Directory.Exists(Path.Combine(hostsDir, "9.1.0")), "host: (an older one than those is not)");
+    store.KeepHost(HostArchive("9.5.0"), "9.5.0", hostFiles);
+    File.AppendAllText(Path.Combine(hostsDir, "9.5.0", "loader", "ModHost.Loader.dll"), "!");
+    Check(HostNow() == "9.4.0", "host: one changed on disk is passed over");
+    Revocations hostRevoked = Revocations.Make(1900000001, new[] { new Revocation(false, ModStore.HostId, "9.4.0", "broke saves") });
+    hostRevoked.Sign(key);
+    Check(store.KeepRevocations(hostRevoked.ToJson()) && HostNow() == "beside", "host: a revoked one is not used, nor a bad one, nor a changed one: back to the one beside the manager");
+
+    // the registry's side of it
+    var hostAnswers = new Dictionary<string, (int Status, string Body)>();
+    var hostFilesServed = new Dictionary<string, byte[]>();
+    var hostRegistry = new RegistryClient("https://mods.example", new Answers(hostAnswers, hostFilesServed));
+    Check(hostRegistry.HostAsync().Result == null && HostUpdate.FetchAsync(hostRegistry, store, hostFiles).Result == null, "host update: a registry with no host release");
+    hostAnswers["/api/host"] = (200, ModJson("r.one", "9.9.0"));
+    Check(RegistryProblem(() => hostRegistry.HostAsync().Result)?.Contains("is not one") == true, "host update: the registry's host must be the host");
+    hostAnswers["/api/host"] = (200, ModJson(ModStore.HostId, "9.3.0"));
+    Check(HostUpdate.FetchAsync(hostRegistry, store, hostFiles).Result == null, "host update: a version that was given up on is not fetched again");
+    hostAnswers["/api/host"] = (200, ModJson(ModStore.HostId, "9.8.0").Replace("\"host\": null", "\"host\": \">=99\""));
+    Check(HostUpdate.FetchAsync(hostRegistry, store, hostFiles).Result == null, "host update: nor one that says it needs a newer manager");
+    hostAnswers["/api/host"] = (200, ModJson(ModStore.HostId, "9.9.0"));
+    Check(HostUpdate.TryFetchAsync(hostRegistry, store, hostFiles).Result?.Contains("not updated") == true && HostNow() == "beside", "host update: a download that fails is said, and nothing changes");
+    hostFilesServed["/r/abcdefghjk/download"] = HostArchive("9.9.0");
+    Check(HostUpdate.TryFetchAsync(hostRegistry, store, hostFiles).Result == "host 9.9.0 is ready for the next start" && HostNow() == "9.9.0", "host update: a newer host is fetched and kept for the next start");
+    Check(HostUpdate.FetchAsync(hostRegistry, store, hostFiles).Result == null, "host update: and not fetched twice");
+    Environment.SetEnvironmentVariable("UMITOO_HOST_UPDATES", "0");
+    hostAnswers["/api/host"] = (200, ModJson(ModStore.HostId, "9.9.1"));
+    Check(HostNow() == "beside" && HostUpdate.FetchAsync(hostRegistry, store, hostFiles).Result == null, "host update: switched off, it is the host beside the manager and nothing is asked");
+    Environment.SetEnvironmentVariable("UMITOO_HOST_UPDATES", null);
 }
 finally
 {
@@ -791,10 +896,12 @@ Console.WriteLine(failed == 0 ? $"ok: {passed} checks" : $"{failed} FAILED, {pas
 return failed == 0 ? 0 : 1;
 
 /// <summary>A registry that isn't there: answers by path. Status 0 is "can't be reached".</summary>
-sealed class Answers(Dictionary<string, (int Status, string Body)> answers) : System.Net.Http.HttpMessageHandler
+sealed class Answers(Dictionary<string, (int Status, string Body)> answers, Dictionary<string, byte[]>? files = null) : System.Net.Http.HttpMessageHandler
 {
     protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancel)
     {
+        if (files != null && files.TryGetValue(request.RequestUri!.AbsolutePath, out byte[]? bytes))
+            return System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(bytes) });
         if (!answers.TryGetValue(request.RequestUri!.AbsolutePath, out var answer)) answer = (404, "");
         if (answer.Status == 0) throw new System.Net.Http.HttpRequestException("no route to host");
         return System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)answer.Status) { Content = new System.Net.Http.StringContent(answer.Body) });

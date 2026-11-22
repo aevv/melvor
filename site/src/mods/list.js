@@ -4,6 +4,9 @@
 //   GET /m/<id>         one mod: its newest approved version, and the ones before it
 //   GET /api/mods       { mods: [mod, …] }
 //   GET /api/mods/<id>  mod, with `versions`: every approved version, newest first
+//   GET /api/host       the newest approved release of the mod host, in a mod's shape,
+//                       for the manager (modding/core/Hosts.cs); 404 when there is none.
+//                       The host is not a mod: it is on none of the above
 //
 // Only approved releases are here. A queued or rejected one is reachable by its direct
 // link alone (registry.js), and a blocked one not at all, so approving, rejecting and
@@ -26,7 +29,7 @@
 // prerelease only when the mod has nothing else approved.
 import { json } from "./auth.js";
 import { bytesText, day, esc, manifestOf, notFound, page, releaseHtml, tagBadges } from "./html.js";
-import { compareVersions, isId } from "./manifest.js";
+import { compareVersions, HOST_ID, isId } from "./manifest.js";
 
 export const MOD_PATH = /^\/m\/([a-z0-9.-]{3,64})$/;
 export const MOD_API = /^\/api\/mods\/([a-z0-9.-]{3,64})$/;
@@ -46,7 +49,7 @@ function ordered(rows) {
 
 // Every listed mod: [{ id, rows }], rows as ordered() gives them, the mods by newest release.
 async function listed(env) {
-  const found = await env.DB.prepare(`${APPROVED} ORDER BY r.created_at DESC LIMIT ${MAX_ROWS}`).all();
+  const found = await env.DB.prepare(`${APPROVED} AND r.mod_id <> ? ORDER BY r.created_at DESC LIMIT ${MAX_ROWS}`).bind(HOST_ID).all();
   const byId = new Map();
   for (const row of found.results) {
     if (!byId.has(row.mod_id)) byId.set(row.mod_id, []);
@@ -56,7 +59,7 @@ async function listed(env) {
 }
 
 async function one(env, id) {
-  if (!isId(id)) return null;
+  if (!isId(id) || id === HOST_ID) return null;
   const found = await env.DB.prepare(`${APPROVED} AND r.mod_id = ? LIMIT 500`).bind(id).all();
   return found.results.length ? ordered(found.results) : null;
 }
@@ -96,6 +99,15 @@ const cached = (response) => {
 
 export async function listApi(request, env, url) {
   return getOnly(request) ?? cached(json({ mods: (await listed(env)).map((mod) => modJson(mod.rows, url.origin)) }));
+}
+
+export async function hostApi(request, env, url) {
+  const refused = getOnly(request);
+  if (refused) return refused;
+  const found = await env.DB.prepare(`${APPROVED} AND r.mod_id = ? LIMIT 500`).bind(HOST_ID).all();
+  if (!found.results.length) return json({ error: "no host release" }, 404);
+  const rows = ordered(found.results), row = rows[0];
+  return cached(json({ ...modJson(rows, url.origin), page: `${url.origin}/r/${row.code}` }));
 }
 
 export async function modApi(request, env, url, id) {

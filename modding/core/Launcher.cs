@@ -3,12 +3,16 @@
 // the same variables, but never developer mode, so the host loads verified releases
 // only (modding/api/Host.cs).
 //
-// The host is not installed anywhere: it is used where it lies, beside the manager.
+// The host is used where it lies:
 //   <home>/loader/ModHost.Loader.dll   and the rest of the host beside it
 //   <home>/preload/libmodhost.so       what gets the loader into the game (Linux), with
-//                                      engine-table.txt beside it
-// <home> is UMITOO_HOME, or the directory above the running program: the layout
-// modding/build.sh makes under build/modhost, and the same one the CLI looks for.
+//                                      engine-table.txt beside it; a host release has
+//                                      them in preload/linux-x64/
+// The one beside the manager (HostFiles.Find): <home> is UMITOO_HOME, or the directory
+// above the running program, the layout modding/build.sh makes under build/modhost and
+// the same one the CLI looks for. A newer one fetched from the registry is in the
+// manager's own directory; ModStore.Host picks between them (Hosts.cs), and Start is
+// given the one it picked.
 //
 // Linux only so far: the way in is LD_PRELOAD (modding/preload). The game is
 // started directly, not through Steam's Play button, so Steam has to be running, and
@@ -30,11 +34,18 @@ namespace Umitoo;
 
 public sealed class LaunchException(string message) : Exception(message);
 
-/// <summary>Where the host's files are. Problem says what is missing, or is null.</summary>
-public sealed record HostFiles(string Home)
+/// <summary>
+/// Where a host's files are. Problem says what is missing, or is null. Fetched: the
+/// version of a host release fetched from the registry; null for the one beside the
+/// manager, which was built with it and so has the version this program was built with.
+/// </summary>
+public sealed record HostFiles(string Home, SemVer? Fetched = null)
 {
+    public SemVer Version => Fetched ?? LoadPlan.HostVersion;
     public string Loader => Path.Combine(Home, "loader", "ModHost.Loader.dll");
-    public string Preload => Path.Combine(Home, "preload", "libmodhost.so");
+    public string Preload => Path.Combine(Home, "preload", "linux-x64", "libmodhost.so") is var released && File.Exists(released)
+        ? released
+        : Path.Combine(Home, "preload", "libmodhost.so");
 
     public static HostFiles Find() => new(Environment.GetEnvironmentVariable("UMITOO_HOME") is { Length: > 0 } given
         ? Path.GetFullPath(given)
@@ -143,6 +154,7 @@ public static class Launcher
             {
                 SaveBackup.Make(store.UserDirectory, store.BackupsDirectory, SaveBackup.Start);
                 store.ShareRevocations();
+                store.HostStarting(host, safe);
             }
             else
             {
@@ -162,11 +174,13 @@ public static class Launcher
     /// <summary>
     /// Stays with a game Start made until it closes: a copy of the saves every `every`
     /// (SaveBackup.Every), one more when it closes, and a start that ended with exit code
-    /// 0 before it was ready is marked as closed, not crashed (StartRecord.cs). The
+    /// 0 before it was ready is marked as closed, not crashed (StartRecord.cs), and a
+    /// fetched host's first start is judged (ModStore.SettleHost). The
     /// directories are the ones the game was started on, whatever profile is switched to
-    /// meanwhile. Nothing here throws.
+    /// meanwhile. Nothing here throws. Returns what to tell the player when a fetched host
+    /// was given up on, else null.
     /// </summary>
-    public static async Task Watch(Process game, ModStore store, bool modded, TimeSpan? every = null)
+    public static async Task<string?> Watch(Process game, ModStore store, bool modded, TimeSpan? every = null)
     {
         string user = modded ? store.UserDirectory : store.RealUserDirectory;
         string backups = modded ? store.BackupsDirectory : store.RealBackupsDirectory;
@@ -185,5 +199,7 @@ public static class Launcher
         }
         Copy(SaveBackup.Closed);
         if (modded && game.ExitCode == 0) StartRecord.Close(user);
+        // a fetched host's first start is judged now (Hosts.cs): the next one doesn't wait for it
+        return modded ? store.SettleHost(game.ExitCode) : null;
     }
 }
