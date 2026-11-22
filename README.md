@@ -49,7 +49,11 @@ aren't released.
     umitoo-<version>-linux-x64/umitoo-manager
 
 The manager finds the game through Steam, installs mods from the registry and starts
-the game with them. To have Steam's Play button do the same, set the game's launch
+the game with them. When there is a newer manager it says so under "about", and
+replaces itself when you ask it to. "about" also has the uninstall, which deletes the
+mods, their settings and the manager itself and leaves the game as it was (the copies
+of your saves are kept unless you say otherwise); `umitoo-manager --uninstall` does
+the same from a terminal, and only lists what it would delete until given `--yes`. To have Steam's Play button do the same, set the game's launch
 options to:
 
     <full path>/umitoo-manager --play # %command%

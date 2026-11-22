@@ -13,11 +13,19 @@
 #
 # The host release is what a manager fetches when the registry has a newer host than the
 # one it came with (core/Hosts.cs has the layout and the rules): mod.json with the id
-# umitoo.host, loader/ and preload/linux-x64/. Publishing one is the registry keeper's:
-#   modding/umitoo publish build/package/host
+# umitoo.host, loader/ and preload/linux-x64/. Publishing one is the registry keeper's,
 # and then approving it in the review queue, which is what sends it to players. So a
-# host fix is: raise HostVersion (core/LoadPlan.cs), commit, package.sh host, publish,
-# approve. No release.json is written here: that is the registry's.
+# host fix is: raise HostVersion (core/LoadPlan.cs), commit, tag it, and when the
+# release workflow has built it, modding/publish-host.sh <tag> (CI's build, checked
+# against its attestation), then approve. Without a tag: package.sh host and
+# modding/umitoo publish build/package/host. No release.json is written here: that is
+# the registry's.
+#
+# Built for a tag (UMITOO_RELEASE_TAG=v<version>, which the workflow sets) after the
+# Linux package, the host release also gets manager.json: the address, size and SHA-256
+# of that package on the tag's GitHub Release. It is how a manager learns there is a
+# newer manager and what file to believe (core/ManagerUpdate.cs). It is left out of any
+# other build, since the hash of a package built here is not the released one's.
 #
 # What is in one (the layout core/Launcher.cs looks for: the host is used where it
 # lies, in the directory above the manager's program):
@@ -118,6 +126,23 @@ build_host() {
   "host": "$host_needs_manager"
 }
 JSON
+  if [[ -n "${UMITOO_RELEASE_TAG:-}" ]]; then
+    [[ "$UMITOO_RELEASE_TAG" == "v$version" ]] || { echo "the tag is $UMITOO_RELEASE_TAG and the host is $version" >&2; exit 1; }
+    local package="umitoo-$version-linux-x64.tar.gz"
+    [[ -f "$out/$package" ]] || { echo "manager.json needs $package: build linux-x64 before host" >&2; exit 1; }
+    cat > "$dir/manager.json" <<JSON
+{
+  "version": "$version",
+  "packages": {
+    "linux-x64": {
+      "url": "https://github.com/aevv/melvor/releases/download/v$version/$package",
+      "sha256": "$(sha256 "$out/$package" | cut -d' ' -f1)",
+      "size": $(wc -c < "$out/$package" | tr -d ' ')
+    }
+  }
+}
+JSON
+  fi
   rm -f "$out/$archive"
   if command -v zip >/dev/null; then (cd "$dir" && zip -qrX "$out/$archive" .); else (cd "$dir" && 7z a -tzip -bso0 -bsp0 "$out/$archive" .); fi
   sum "$archive"

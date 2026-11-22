@@ -10,7 +10,14 @@
 // Three things wait for a second press, each shown as a row with a yes and a cancel: a
 // release behind a direct link (Pending), a start with a mod nobody reviewed or a cheat
 // (PendingStart), and putting a save backup back (PendingRestore). A start that didn't
-// finish last time is shown until it is dealt with or dismissed (Crash).
+// finish last time is shown until it is dealt with or dismissed (Crash). Taking Umitoo
+// off the machine waits the same way (PendingUninstall).
+//
+// The "about" tab is the manager's own upkeep, all of it the core's: a newer manager
+// (ManagerUpdate.cs), a fetched host that was given up on and can be tried again
+// (Hosts.cs), and the uninstall (Uninstall.cs). "make a mod" writes a new mod's project
+// (Template.cs, what `umitoo new` writes) and builds it with the .NET SDK when there is
+// one; trying it in the game and publishing are still the command line's.
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -18,6 +25,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
@@ -85,6 +93,26 @@ public sealed record ProfileRow(ProfileInfo Profile, string Mods)
     public bool CanRemove => !Profile.Current && Profile.Name != ModStore.DefaultProfile;
 }
 
+/// <summary>A fetched host that was given up on after a start that failed.</summary>
+public sealed record BadHostRow(SemVer Version)
+{
+    public string Text => $"host {Version} didn't get the game started here, so it is not used";
+}
+
+/// <summary>A mod project made in this window.</summary>
+public sealed record MadeRow(string Id, string Name, string Directory);
+
+/// <summary>
+/// What the model reaches outside itself with, so a check can stand in for each.
+/// InstallHome: the packaged install this program runs from (ManagerUpdate.InstallHome).
+/// Start: starts a program and leaves it. Open: a folder or an address, in whatever the
+/// system opens it with. Run: a program to its end, with what it printed.
+/// </summary>
+public sealed record ManagerSeams(
+    string? InstallHome = null, string? RuntimeId = null, HttpMessageHandler? Downloads = null,
+    Action<ProcessStartInfo>? Start = null, Action<string>? Open = null,
+    Func<string, string[], Task<(int Code, string Output)>>? Run = null, string? ModsHome = null);
+
 public sealed class ManagerModel : Notifier
 {
     private readonly ModStore _store;
@@ -97,12 +125,20 @@ public sealed class ManagerModel : Notifier
     private bool _listLoaded;
 
     private readonly Func<bool> _gameRunning;
+    private readonly ManagerSeams _seams;
+    private readonly string _modsHome;
+
+    /// <summary>The window should close: the manager is being replaced, or is gone.</summary>
+    public event Action? Quit;
+    private bool _gone;
 
     /// <summary>gameRunning: Launcher.GameRunning unless a check stands in for it.</summary>
-    public ManagerModel(ModStore store, RegistryClient registry, GameInstall? game, HostFiles host, Func<bool>? gameRunning = null)
+    public ManagerModel(ModStore store, RegistryClient registry, GameInstall? game, HostFiles host, Func<bool>? gameRunning = null, ManagerSeams? seams = null)
     {
         (_store, _registry, _game, _bundled, _host) = (store, registry, game, host, host);
         _gameRunning = gameRunning ?? Launcher.GameRunning;
+        _seams = seams ?? new ManagerSeams();
+        _modsHome = _seams.ModsHome ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "umitoo-mods");
         // a fetched host whose first start nobody saw the end of
         string? gaveUp = _gameRunning() ? null : _store.SettleHost();
         Reload();
@@ -114,6 +150,8 @@ public sealed class ManagerModel : Notifier
 
     public ObservableCollection<BackupRow> Backups { get; } = new();
     public ObservableCollection<ProfileRow> Profiles { get; } = new();
+    public ObservableCollection<BadHostRow> BadHosts { get; } = new();
+    public ObservableCollection<MadeRow> Made { get; } = new();
 
     public string GameLine => (_game == null
         ? "game not found (is it installed through Steam?)"
@@ -167,6 +205,45 @@ public sealed class ManagerModel : Notifier
     public string NewProfile { get => _newProfile; set => Set(ref _newProfile, value); }
     private bool _newProfileOwnSaves;
     public bool NewProfileOwnSaves { get => _newProfileOwnSaves; set => Set(ref _newProfileOwnSaves, value); }
+
+    // --- about: this program, the host, and taking both off the machine
+
+    public string AboutLine => $"umitoo {LoadPlan.HostVersion} · starts the game with host {_host.Version}"
+        + (_host.Fetched != null ? ", fetched from the registry" : ", the one it came with");
+    public string StoreLine => $"mods, backups and profiles are kept in {_store.Root}";
+    public string SourceUrl => "https://github.com/aevv/melvor";
+
+    private ManagerPackage? _offer;
+    public bool HasManagerUpdate => _offer != null;
+    /// <summary>Whether this manager can replace itself: only a packaged install can.</summary>
+    public bool CanUpdateSelf => _offer != null && _seams.InstallHome != null;
+    public bool UpdateByHand => _offer != null && _seams.InstallHome == null;
+    public string ManagerUpdateText => _offer == null ? ""
+        : $"umitoo {_offer.Version} is out" + (CanUpdateSelf ? "" : $". this one was not installed from a package, so it can't replace itself: {ManagerUpdate.Releases}");
+
+    private bool _uninstallSaves;
+    public bool UninstallSaves { get => _uninstallSaves; set { Set(ref _uninstallSaves, value); if (_pendingUninstall != null) PendingUninstall = _store.Uninstall(_seams.InstallHome, value, _gameRunning()); } }
+
+    private UninstallPlan? _pendingUninstall;
+    /// <summary>What an uninstall would delete, waiting for a yes.</summary>
+    public UninstallPlan? PendingUninstall { get => _pendingUninstall; private set => Set(ref _pendingUninstall, value, nameof(PendingUninstall), nameof(HasPendingUninstall), nameof(UninstallText)); }
+    public bool HasPendingUninstall => _pendingUninstall != null;
+    public string UninstallText => _pendingUninstall is not { } plan ? "" : string.Join("\n",
+        new[] { "this deletes every installed mod with its settings, and umitoo itself:" }
+            .Concat(plan.Remove.Select(p => "  " + p))
+            .Concat(plan.Keep.Count == 0 ? Array.Empty<string>() : new[] { "kept, as they hold copies of your saves:" }.Concat(plan.Keep.Select(p => "  " + p)))
+            .Concat(new[] { "the game and its own saves are not touched" })
+            .Concat(plan.Notes));
+
+    // --- make a mod
+
+    private string _newModId = "";
+    public string NewModId { get => _newModId; set => Set(ref _newModId, value, nameof(NewModId), nameof(NewModFolderHint)); }
+    private string _newModFolder = "";
+    public string NewModFolder { get => _newModFolder; set => Set(ref _newModFolder, value); }
+    private string DefaultModFolder => Path.Combine(_modsHome, _newModId.Trim().Split('.').Last() is { Length: > 0 } name ? name : "my-mod");
+    public string NewModFolderHint => DefaultModFolder;
+    public bool NothingMade => Made.Count == 0;
 
     public string BackupsTitle => $"backups ({Backups.Count})";
     public bool NoBackups => Backups.Count == 0;
@@ -226,9 +303,13 @@ public sealed class ManagerModel : Notifier
         Profiles.Clear();
         foreach (ProfileInfo profile in _store.Profiles())
             Profiles.Add(new ProfileRow(profile, profile.Mods.Count == 0 ? "no mods on" : string.Join(", ", profile.Mods.Select(id => listing.Find(id)?.Manifest.DisplayName ?? id + " (not installed)"))));
+        _offer = _store.ManagerOffer(_bundled, _seams.RuntimeId);
+        BadHosts.Clear();
+        foreach (SemVer bad in _store.BadHosts(_bundled)) BadHosts.Add(new BadHostRow(bad));
         _crash = StartRecord.Failed(_store.UserDirectory);
         foreach (string name in new[] { nameof(InstalledTitle), nameof(NothingInstalled), nameof(AnyUpdate), nameof(PlayText), nameof(BackupsTitle), nameof(NoBackups), nameof(BackupsLine),
-            nameof(GameLine), nameof(Crash), nameof(HasCrash), nameof(CrashAction), nameof(RestoreText) }) Changed(name);
+            nameof(GameLine), nameof(Crash), nameof(HasCrash), nameof(CrashAction), nameof(RestoreText),
+            nameof(AboutLine), nameof(HasManagerUpdate), nameof(CanUpdateSelf), nameof(UpdateByHand), nameof(ManagerUpdateText) }) Changed(name);
     }
 
     private string? NoteOf(RegistryMod mod)
@@ -266,14 +347,15 @@ public sealed class ManagerModel : Notifier
         {
             Say(await work());
         }
-        catch (Exception e) when (e is RegistryException or StoreException or PackageException or LaunchException or RevocationsException)
+        catch (Exception e) when (e is RegistryException or StoreException or PackageException or LaunchException or RevocationsException or UpdateException or TemplateException)
         {
             Say(e.Message, error: true);
         }
         finally
         {
             Busy = false;
-            Reload();
+            // nothing is read again once the store is deleted, or it would be made again
+            if (!_gone) Reload();
         }
     }
 
@@ -429,6 +511,139 @@ public sealed class ManagerModel : Notifier
             return $"the saves of {row.When} are back ({files} file{(files == 1 ? "" : "s")})" + (_store.OwnSaves ? "" : " · start with mods next, so steam cloud gets them");
         });
     }
+
+    // --- about
+
+    /// <summary>
+    /// Once the window is up: clears what an update left beside this program, which is
+    /// what tells the update that this manager works (ManagerUpdate.Finish). Returns what
+    /// to say when the update before this start did not take.
+    /// </summary>
+    public string? FinishUpdate() => ManagerUpdate.Finish(_seams.InstallHome);
+
+    public void SayError(string text) => Say(text, error: true);
+
+    /// <summary>Fetches the newer manager, then hands over to it: the window closes and the new one opens.</summary>
+    public Task UpdateManagerAsync() => Do("", async () =>
+    {
+        if (_offer is not { } offer || _seams.InstallHome is not { } home) return "";
+        if (_gameRunning()) throw new StoreException("the game is running: close it before updating");
+        Say($"downloading umitoo {offer.Version}");
+        await ManagerUpdate.StageAsync(offer, home, _seams.Downloads);
+        (_seams.Start ?? (info => Process.Start(info)?.Dispose()))(ManagerUpdate.Swap(home, Environment.ProcessId));
+        Quit?.Invoke();
+        return $"umitoo {offer.Version} is ready: restarting";
+    });
+
+    /// <summary>Lets a host that was given up on be tried again at the next start.</summary>
+    public Task RetryHostAsync(BadHostRow row) => Do("", async () =>
+    {
+        await Task.Run(() => _store.ForgiveHost(row.Version));
+        // it may have been cleared away since: fetched again when the registry still has it
+        string? fetched = _store.Host(_bundled).Version.CompareTo(row.Version) >= 0 ? null : await HostUpdate.TryFetchAsync(_registry, _store, _bundled);
+        return _store.Host(_bundled).Version.CompareTo(row.Version) == 0
+            ? $"host {row.Version} is tried again at the next start with mods"
+            : $"host {row.Version} is not held back any more" + (fetched == null ? ", but it is not here and the registry doesn't offer it" : " · " + fetched);
+    });
+
+    public void OpenSource() => Open(SourceUrl);
+
+    private void Open(string what)
+    {
+        try
+        {
+            (_seams.Open ?? (target => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose()))(what);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            Say($"{what} could not be opened: {e.Message}", error: true);
+        }
+    }
+
+    /// <summary>Shows what an uninstall would delete. Nothing is deleted before ConfirmUninstallAsync.</summary>
+    public void AskUninstall()
+    {
+        UninstallPlan plan = _store.Uninstall(_seams.InstallHome, UninstallSaves, _gameRunning());
+        if (plan.Blocker != null) { Say(plan.Blocker, error: true); return; }
+        PendingUninstall = plan;
+        Say("");
+    }
+
+    public void CancelUninstall() => PendingUninstall = null;
+
+    public Task ConfirmUninstallAsync()
+    {
+        if (PendingUninstall == null) return Task.CompletedTask;
+        return Do("removing umitoo", async () =>
+        {
+            // made again now: the game may have been started since the question
+            UninstallPlan plan = _store.Uninstall(_seams.InstallHome, UninstallSaves, _gameRunning());
+            IReadOnlyList<string> left = await Task.Run(() => Uninstaller.Run(plan));
+            PendingUninstall = null;
+            if (left.Count > 0) throw new StoreException("not everything could be deleted: " + string.Join(" · ", left));
+            _gone = true;
+            Quit?.Invoke();
+            return "umitoo is gone";
+        });
+    }
+
+    // --- make a mod
+
+    private static async Task<(int Code, string Output)> RunProgram(string program, string[] arguments)
+    {
+        var info = new ProcessStartInfo(program) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
+        try
+        {
+            using Process process = Process.Start(info) ?? throw new System.ComponentModel.Win32Exception();
+            Task<string> output = process.StandardOutput.ReadToEndAsync(), errors = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            return (process.ExitCode, await output + await errors);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return (-1, "");
+        }
+    }
+
+    private Task<(int Code, string Output)> Run(string program, params string[] arguments) => (_seams.Run ?? RunProgram)(program, arguments);
+
+    /// <summary>Writes a new mod's project: what `umitoo new` writes.</summary>
+    public Task MakeModAsync() => Do("", async () =>
+    {
+        string id = NewModId.Trim();
+        string directory = Path.GetFullPath(NewModFolder.Trim() is { Length: > 0 } given ? given : DefaultModFolder);
+        await Task.Run(() => Template.Create(id, directory, _game, Path.Combine(_host.Home, "loader")));
+        Made.Insert(0, new MadeRow(id, Template.DisplayName(id), directory));
+        NewModId = "";
+        NewModFolder = "";
+        Changed(nameof(NothingMade));
+        return $"made {directory}" + (_game == null ? " · the game was not found, so it can't be built here yet" : "");
+    });
+
+    public void OpenMade(MadeRow row) => Open(row.Directory);
+
+    /// <summary>Builds a mod made here into its bin/mod, with the .NET SDK on this machine.</summary>
+    public Task BuildModAsync(MadeRow row) => Do($"building {row.Name}", async () =>
+    {
+        if (_game == null) throw new TemplateException("the game was not found through Steam, and a mod is built against it");
+        (int listed, string sdks) = await Run("dotnet", "--list-sdks");
+        bool has = listed == 0 && sdks.Split('\n').Any(line => int.TryParse(line.Split('.')[0], out int major) && major >= 10);
+        if (!has) throw new TemplateException("building a mod needs the .NET 10 SDK, which was not found: get it from https://dotnet.microsoft.com/download and press build again");
+        string project = Directory.GetFiles(row.Directory, "*.csproj").FirstOrDefault() ?? throw new TemplateException($"no project in {row.Directory} any more");
+        string output = Path.Combine(row.Directory, "bin", "mod");
+        await Task.Run(() => Template.WriteProps(row.Directory, _game, Path.Combine(_host.Home, "loader")));
+        (int code, string said) = await Run("dotnet", "build", project, "-c", "Release", "-o", output, "--nologo", "-v", "q", "-clp:NoSummary");
+        if (code != 0)
+        {
+            string first = said.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Contains("error", StringComparison.Ordinal)) ?? said.Trim();
+            throw new TemplateException("the build failed: " + first);
+        }
+        Manifest built;
+        try { built = Manifest.ReadDirectory(output); }
+        catch (Exception e) when (e is ManifestException or IOException) { throw new TemplateException($"the build left no mod in {output}: {e.Message}"); }
+        return $"built {built.Id} {built.DisplayVersion} in {output} · trying it in the game and publishing it are the command line's: {SourceUrl}";
+    });
 
     // --- a start that didn't finish
 

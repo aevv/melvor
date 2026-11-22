@@ -11,7 +11,8 @@ public partial class App : Application
     internal static Func<ManagerModel> MakeModel { get; set; } = () =>
     {
         GameInstall? game = GameInstall.Find();
-        return new ManagerModel(new ModStore(), new RegistryClient(), game, HostFiles.Find());
+        return new ManagerModel(new ModStore(), new RegistryClient(), game, HostFiles.Find(),
+            seams: new ManagerSeams(InstallHome: ManagerUpdate.InstallHome(), RuntimeId: ManagerUpdate.RuntimeId));
     };
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -20,9 +21,17 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new MainWindow { DataContext = MakeModel() };
+            ManagerModel model = MakeModel();
+            var window = new MainWindow { DataContext = model };
             desktop.MainWindow = window;
-            window.Opened += async (_, _) => await ((ManagerModel)window.DataContext!).RefreshAsync();
+            model.Quit += window.Close;
+            window.Opened += async (_, _) =>
+            {
+                // first, and not after the registry has answered: an update waits on this
+                string? undone = model.FinishUpdate();
+                await model.RefreshAsync();
+                if (undone != null) model.SayError(undone);
+            };
         }
         base.OnFrameworkInitializationCompleted();
     }

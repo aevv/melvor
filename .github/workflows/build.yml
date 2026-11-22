@@ -4,7 +4,8 @@ name: build
 # and makes that system's package (modding/package.sh), kept as a workflow artifact.
 # Only the Linux package starts the game with mods; the other two are built so that
 # they keep building. The Linux job also builds the host release (package.sh host), so
-# that keeps building too: publishing one to the registry is done by hand.
+# that keeps building too. For a tag it is the one that gets published: release.yml
+# attaches it, and modding/publish-host.sh sends that file to the registry, by hand.
 # release.yml calls this for a tag.
 
 on:
@@ -59,7 +60,10 @@ jobs:
         continue-on-error: ${{ runner.os != 'Linux' }}
         run: dotnet run --project modding/tests -c Release --no-build
 
+      # for a tag, the host release says where that tag's manager package is (package.sh)
       - name: package
+        env:
+          UMITOO_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: modding/package.sh ${{ matrix.rids }}
 
       - name: summary

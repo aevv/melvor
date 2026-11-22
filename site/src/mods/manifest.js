@@ -183,7 +183,10 @@ export function checkHostFiles(files) {
   const paths = new Set(files.map((f) => f.path));
   const problems = HOST_NEEDS.filter((p) => !paths.has(p)).map((p) => `${p} is missing: not a host`);
   for (const { path } of files) {
-    if (path !== "mod.json" && !path.startsWith("loader/") && !path.startsWith("preload/")) problems.push(`${path} is not part of a host: only mod.json, loader/ and preload/`);
+    // manager.json: where the manager of this version is, for a manager to update itself
+    // (modding/core/ManagerUpdate.cs). Signed with the rest, and a reviewer reads it
+    if (path !== "mod.json" && path !== "manager.json" && !path.startsWith("loader/") && !path.startsWith("preload/"))
+      problems.push(`${path} is not part of a host: only mod.json, manager.json, loader/ and preload/`);
   }
   return problems;
 }

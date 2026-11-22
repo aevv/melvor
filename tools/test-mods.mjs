@@ -585,7 +585,7 @@ check("list: links to the author's page", (await (await call("/")).text()).inclu
   const act = (version, action, note = "") => admin(`/admin/mods/${HOST_ID}/${version}`, { method: "POST", body: new URLSearchParams({ action, note }), headers: { origin: DBHOST } });
   const hostRows = () => sqlite.prepare("SELECT COUNT(*) AS n FROM mod_releases WHERE mod_id = ?").get(HOST_ID).n;
   const asked = github.dispatched.length;
-  check("host files: what a host must and may hold", checkHostFiles([{ path: "mod.json" }, { path: "loader/ModHost.Loader.dll" }, { path: "loader/Umitoo.Api.dll" }, { path: "loader/Umitoo.Core.dll" }, { path: "preload/linux-x64/libmodhost.so" }]).length === 0
+  check("host files: what a host must and may hold", checkHostFiles([{ path: "mod.json" }, { path: "manager.json" }, { path: "loader/ModHost.Loader.dll" }, { path: "loader/Umitoo.Api.dll" }, { path: "loader/Umitoo.Core.dll" }, { path: "preload/linux-x64/libmodhost.so" }]).length === 0
     && /Umitoo\.Core\.dll is missing/.test(checkHostFiles([{ path: "mod.json" }, { path: "loader/ModHost.Loader.dll" }, { path: "loader/Umitoo.Api.dll" }]).join())
     && /not part of a host/.test(checkHostFiles([{ path: "mod.json" }, { path: "loader/ModHost.Loader.dll" }, { path: "loader/Umitoo.Api.dll" }, { path: "loader/Umitoo.Core.dll" }, { path: "run.sh" }]).join()));
   res = await send(hostPack());

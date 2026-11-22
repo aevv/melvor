@@ -19,7 +19,7 @@ namespace Umitoo;
 public sealed class LoadPlan
 {
     /// <summary>This host's version, which a mod's `host` range is checked against.</summary>
-    public static readonly SemVer HostVersion = new(0, 6, 0);
+    public static readonly SemVer HostVersion = new(0, 7, 0);
 
     public List<Manifest> Order { get; } = new();
     public List<(Manifest Mod, string Reason)> Refused { get; } = new();

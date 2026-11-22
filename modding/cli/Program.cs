@@ -135,39 +135,22 @@ static int New(string[] args)
     if (args.Length is 0 or > 2) return Usage();
     string id = args[0];
     string directory = Path.GetFullPath(args.Length > 1 ? args[1] : id.Split('.').Last());
-    if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
-        throw new Problem($"{directory} is not empty");
-
-    // the manifest reader's own rules decide whether the id is one
+    GameInstall? game = GameInstall.Find();
     try
     {
-        Manifest.Parse($$"""{ "schema": 1, "id": {{System.Text.Json.JsonSerializer.Serialize(id)}}, "version": "0.1.0" }""", ".");
+        Template.Create(id, directory, game, Path.Combine(Home(), "loader"));
     }
-    catch (ManifestException)
+    catch (TemplateException e)
     {
-        throw new Problem($"'{id}' is not a mod id: it must be owner.name in a-z, 0-9 and '-'");
+        throw new Problem(e.Message);
     }
-
-    GameInstall? game = GameInstall.Find();
-    string display = string.Join(' ', id.Split('.').Last().Split('-').Where(p => p != "").Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
-    string host = $"{LoadPlan.HostVersion.Major}.{LoadPlan.HostVersion.Minor}";
-    Dictionary<string, string> files = Template.Files(id, display, id.Split('.')[0], game?.Build?.Major.ToString(), host);
-
-    Directory.CreateDirectory(directory);
-    foreach ((string name, string text) in files) File.WriteAllText(Path.Combine(directory, name), text);
-    if (game != null) WriteProps(directory, game);
     Console.WriteLine($"made {directory}");
     if (game == null) Console.WriteLine("the game was not found, so mod.json has no `game` range: set MELVOR_DIR before building");
     Console.WriteLine("next: umitoo run " + Path.GetRelativePath(Environment.CurrentDirectory, directory));
     return 0;
 }
 
-static void WriteProps(string directory, GameInstall game)
-{
-    string path = Path.Combine(directory, Template.LocalProps);
-    string text = Template.Props(game.DataDirectory, Path.Combine(Home(), "loader"));
-    if (!File.Exists(path) || File.ReadAllText(path) != text) File.WriteAllText(path, text);
-}
+static void WriteProps(string directory, GameInstall game) => Template.WriteProps(directory, game, Path.Combine(Home(), "loader"));
 
 // Builds the project in a directory; returns the built mod's manifest, or null when
 // the build or its mod.json failed (already reported).

@@ -143,26 +143,50 @@ try
 
     string gameDir = Path.Combine(root, "game");
     Directory.CreateDirectory(gameDir);
-    var model = new ManagerModel(store, new RegistryClient(Registry, new Routes(routes)), new GameInstall(gameDir, gameDir, SemVer.Parse("26724394")), new HostFiles(Path.Combine(root, "home")), () => false);
+    // what the model reaches outside itself with: nothing here starts a program or opens anything
+    string installHome = Path.Combine(root, "install");
+    Directory.CreateDirectory(installHome);
+    var opened = new List<string>();
+    var started = new List<System.Diagnostics.ProcessStartInfo>();
+    string sdks = "";
+    var seams = new ManagerSeams(InstallHome: installHome, RuntimeId: "linux-x64", Downloads: new Routes(routes), Start: started.Add, Open: opened.Add, ModsHome: Path.Combine(root, "my-mods"),
+        Run: (program, arguments) =>
+        {
+            if (arguments[0] == "--list-sdks") return Task.FromResult((0, sdks));
+            // what a build leaves: the mod, in the directory after -o
+            string output = arguments[Array.IndexOf(arguments, "-o") + 1];
+            Directory.CreateDirectory(output);
+            File.WriteAllText(Path.Combine(output, "MyMod.dll"), "built");
+            File.Copy(Path.Combine(Path.GetDirectoryName(arguments[1])!, "mod.json"), Path.Combine(output, "mod.json"), overwrite: true);
+            return Task.FromResult((0, ""));
+        });
+    var bundled = new HostFiles(Path.Combine(root, "home"));
+    var model = new ManagerModel(store, new RegistryClient(Registry, new Routes(routes)), new GameInstall(gameDir, gameDir, SemVer.Parse("26724394")), bundled, () => false, seams);
+    bool quit = false;
+    model.Quit += () => quit = true;
+    byte[] HostZip(string version, string? manager = null)
+    {
+        string dir = Path.Combine(root, "host-src" + n++);
+        Directory.CreateDirectory(Path.Combine(dir, "loader"));
+        Directory.CreateDirectory(Path.Combine(dir, "preload", "linux-x64"));
+        foreach (string file in new[] { "loader/ModHost.Loader.dll", "loader/Umitoo.Api.dll", "preload/linux-x64/libmodhost.so" }) File.WriteAllText(Path.Combine(dir, file), "host");
+        if (manager != null) File.WriteAllText(Path.Combine(dir, ManagerUpdate.FileName), manager);
+        File.WriteAllText(Path.Combine(dir, "mod.json"), $$"""{ "schema": 1, "id": "{{ModStore.HostId}}", "version": "{{version}}" }""");
+        Release hostRelease = Release.Make(Manifest.ReadDirectory(dir), reviewed: true);
+        hostRelease.Sign(key);
+        File.WriteAllText(Path.Combine(dir, Release.FileName), hostRelease.ToJson());
+        string zip = Path.Combine(root, "host" + n++ + ".zip");
+        Package.Write(dir, zip);
+        return File.ReadAllBytes(zip);
+    }
 
     MainWindow window = Open(model);
     InstalledRow Row(string id) => model.Installed.First(r => r.Id == id);
 
     Check(model.Installed.Count == 6 && model.Browse.Count == 0 && model.InstalledTitle == "installed (6)", "before the registry answers: what is on disk");
     // a host newer than the one beside the manager (core/Hosts.cs)
-    {
-        string dir = Path.Combine(root, "host-src");
-        Directory.CreateDirectory(Path.Combine(dir, "loader"));
-        Directory.CreateDirectory(Path.Combine(dir, "preload", "linux-x64"));
-        foreach (string file in new[] { "loader/ModHost.Loader.dll", "loader/Umitoo.Api.dll", "preload/linux-x64/libmodhost.so" }) File.WriteAllText(Path.Combine(dir, file), "host");
-        File.WriteAllText(Path.Combine(dir, "mod.json"), $$"""{ "schema": 1, "id": "{{ModStore.HostId}}", "version": "9.9.0" }""");
-        Release hostRelease = Release.Make(Manifest.ReadDirectory(dir), reviewed: true);
-        hostRelease.Sign(key);
-        File.WriteAllText(Path.Combine(dir, Release.FileName), hostRelease.ToJson());
-        Package.Write(dir, Path.Combine(root, "host.zip"));
-        routes["/api/host"] = () => (200, System.Text.Encoding.UTF8.GetBytes(Json(ModStore.HostId, "9.9.0", "Umitoo host", "", "host111111")));
-        Serve("host111111", File.ReadAllBytes(Path.Combine(root, "host.zip")));
-    }
+    routes["/api/host"] = () => (200, System.Text.Encoding.UTF8.GetBytes(Json(ModStore.HostId, "9.9.0", "Umitoo host", "", "host111111")));
+    Serve("host111111", HostZip("9.9.0"));
     Check(model.GameLine.EndsWith($"host {LoadPlan.HostVersion}"), "before a host is fetched, the one beside the manager: " + model.GameLine);
     Wait(model.RefreshAsync());
     Check(model.Browse.Count == 5 && model.Status.StartsWith("5 mods on the registry · 1 update · the revocation list was updated"), "refresh: " + model.Status);
@@ -276,6 +300,54 @@ try
     Wait(model.RemoveProfileAsync(model.Profiles[2]));
     Check(!model.StatusIsError && model.Profiles.Count == 2 && model.Status.Contains("its saves are kept in"), "a removed profile's saves are kept: " + model.Status);
 
+    // make a mod: the project `umitoo new` writes, and a build of it
+    model.NewModId = "Not An Id";
+    Wait(model.MakeModAsync());
+    Check(model.StatusIsError && model.Status.Contains("not a mod id") && model.NothingMade, "make a mod: an id that isn't one: " + model.Status);
+    model.NewModId = "aevv.my-mod";
+    Check(model.NewModFolderHint == Path.Combine(root, "my-mods", "my-mod"), "make a mod: where it would go is shown: " + model.NewModFolderHint);
+    Wait(model.MakeModAsync());
+    Check(!model.StatusIsError && model.Made.Count == 1 && model.Made[0] is { Id: "aevv.my-mod", Name: "My Mod" } mine && mine.Directory == Path.Combine(root, "my-mods", "my-mod")
+        && File.Exists(Path.Combine(mine.Directory, "MyMod.csproj")) && File.Exists(Path.Combine(mine.Directory, Template.LocalProps)) && model.NewModId == "", "make a mod: the project is written: " + model.Status);
+    model.NewModId = "aevv.my-mod";
+    Wait(model.MakeModAsync());
+    Check(model.StatusIsError && model.Status.Contains("not empty") && model.Made.Count == 1, "make a mod: never over one that is there: " + model.Status);
+    model.NewModId = "";
+    Wait(model.BuildModAsync(model.Made[0]));
+    Check(model.StatusIsError && model.Status.Contains(".NET 10 SDK"), "make a mod: a build without the SDK says what to get: " + model.Status);
+    sdks = "8.0.404 [/usr/share/dotnet/sdk]\n10.0.100 [/usr/share/dotnet/sdk]\n";
+    Wait(model.BuildModAsync(model.Made[0]));
+    Check(!model.StatusIsError && model.Status.StartsWith("built aevv.my-mod 0.1.0 in " + Path.Combine(model.Made[0].Directory, "bin", "mod")), "make a mod: built: " + model.Status);
+    model.OpenMade(model.Made[0]);
+    Check(opened.SequenceEqual(new[] { model.Made[0].Directory }), "make a mod: its folder is opened");
+    Shot(window, "9-make-a-mod", 4);
+
+    // about: a host that was given up on, and a newer manager
+    Check(model.AboutLine == $"umitoo {LoadPlan.HostVersion} · starts the game with host {LoadPlan.HostVersion}, the one it came with" && !model.HasManagerUpdate && model.BadHosts.Count == 0, "about: " + model.AboutLine);
+    SemVer next = SemVer.Parse("9.9.1");
+    string managerJson = $$"""{ "version": "9.9.1", "packages": { "linux-x64": { "url": "{{ManagerUpdate.UrlOf(next, "linux-x64")}}", "sha256": "{{new string('a', 64)}}", "size": 1000 } } }""";
+    store.KeepHost(HostZip("9.9.1", managerJson), "9.9.1", bundled);
+    store.HostStarting(store.Host(bundled), safe: false);
+    StartRecord.Begin(user, "9.9.1"); StartRecord.Step(user, "ready");
+    store.SettleHost(0);
+    store.KeepHost(HostZip("9.9.2"), "9.9.2", bundled);
+    store.HostStarting(store.Host(bundled), safe: false);
+    string? gaveUp = store.SettleHost(1);
+    Wait(model.RefreshAsync());
+    Check(gaveUp != null && model.BadHosts.Count == 1 && model.BadHosts[0].Text == "host 9.9.2 didn't get the game started here, so it is not used" && model.AboutLine.EndsWith("host 9.9.1, fetched from the registry"),
+        "about: a host that was given up on is shown: " + model.AboutLine);
+    Check(model.HasManagerUpdate && model.CanUpdateSelf && model.ManagerUpdateText == "umitoo 9.9.1 is out", "about: a newer manager, once its host has got the game up: " + model.ManagerUpdateText);
+    Shot(window, "10-about", 5);
+    Wait(model.UpdateManagerAsync());
+    Check(model.StatusIsError && model.Status == "the download answered 404" && started.Count == 0 && !quit && !Directory.Exists(Path.Combine(installHome, ".update", "new")), "about: an update that can't be fetched changes nothing: " + model.Status);
+    Wait(model.RetryHostAsync(model.BadHosts[0]));
+    Check(model.BadHosts.Count == 0 && model.Status == "host 9.9.2 is tried again at the next start with mods" && model.GameLine.Contains("host 9.9.2"), "about: and can be tried again: " + model.Status);
+    model.OpenSource();
+    Check(opened.Last() == "https://github.com/aevv/melvor", "about: the source is a link");
+    Directory.Delete(Path.Combine(store.Root, "host"), recursive: true);
+    Wait(model.RefreshAsync());
+    Check(!model.HasManagerUpdate && model.BadHosts.Count == 0, "about: (the hosts are gone again)");
+
     // the last start didn't finish
     StartRecord.Begin(user, "0.5.0");
     StartRecord.Step(user, "load aevv.settings"); StartRecord.Step(user, "loaded aevv.settings"); StartRecord.Step(user, "run ModInit aevv.crt");
@@ -293,6 +365,27 @@ try
     routes.Clear();
     Wait(model.RefreshAsync());
     Check(model.StatusIsError && model.Status.Contains("answered 404") && model.Installed.Count > 0 && model.Browse.Count == 5, "a registry that is gone leaves both lists as they were: " + model.Status);
+
+    // the uninstall, last: it takes the store with it
+    foreach (string part in new[] { "manager/umitoo-manager", "loader/x.dll", "umitoo-manager" })
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(installHome, part))!);
+        File.WriteAllText(Path.Combine(installHome, part), "x");
+    }
+    File.Delete(GameInstall.RestoredMarker(user));
+    model.AskUninstall();
+    Check(model.HasPendingUninstall && model.UninstallText.Contains(Path.Combine(store.Root, "mods")) && model.UninstallText.Contains(Path.Combine(installHome, "manager"))
+        && model.UninstallText.Contains("kept, as they hold copies of your saves") && model.UninstallText.Contains(Path.Combine(store.Root, "backups")) && Directory.Exists(store.ModsDirectory),
+        "uninstall: says what it would delete and what it keeps, and waits: " + model.UninstallText);
+    Shot(window, "11-uninstall", 5);
+    model.CancelUninstall();
+    Check(!model.HasPendingUninstall && Directory.Exists(store.ModsDirectory), "uninstall: and can be called off");
+    model.UninstallSaves = true;
+    model.AskUninstall();
+    Check(!model.UninstallText.Contains("kept, as they hold"), "uninstall: with the box ticked nothing is kept");
+    Wait(model.ConfirmUninstallAsync());
+    Check(quit && !model.StatusIsError && !Directory.Exists(store.Root) && !Directory.Exists(installHome) && !Directory.Exists(Path.Combine(user, "umitoo")) && File.Exists(Path.Combine(saves, "save_a.sav")),
+        "uninstall: umitoo is gone, the game's saves are not, and the window closes: " + model.Status);
     window.Close();
 }
 finally

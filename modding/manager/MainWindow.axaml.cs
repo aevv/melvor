@@ -27,6 +27,28 @@ public partial class MainWindow : Window
     private void CancelRestore(object? sender, RoutedEventArgs e) => Model.CancelRestore();
     private async void CreateProfile(object? sender, RoutedEventArgs e) => await Model.CreateProfileAsync();
 
+    private async void UpdateManager(object? sender, RoutedEventArgs e) => await Model.UpdateManagerAsync();
+    private void OpenSource(object? sender, RoutedEventArgs e) => Model.OpenSource();
+    private void AskUninstall(object? sender, RoutedEventArgs e) => Model.AskUninstall();
+    private void CancelUninstall(object? sender, RoutedEventArgs e) => Model.CancelUninstall();
+    private async void ConfirmUninstall(object? sender, RoutedEventArgs e) => await Model.ConfirmUninstallAsync();
+    private async void MakeMod(object? sender, RoutedEventArgs e) => await Model.MakeModAsync();
+
+    private async void RetryHost(object? sender, RoutedEventArgs e)
+    {
+        if (Row<BadHostRow>(sender) is { } row) await Model.RetryHostAsync(row);
+    }
+
+    private async void BuildMade(object? sender, RoutedEventArgs e)
+    {
+        if (Row<MadeRow>(sender) is { } row) await Model.BuildModAsync(row);
+    }
+
+    private void OpenMade(object? sender, RoutedEventArgs e)
+    {
+        if (Row<MadeRow>(sender) is { } row) Model.OpenMade(row);
+    }
+
     private void Restore(object? sender, RoutedEventArgs e)
     {
         if (Row<BackupRow>(sender) is { } row) Model.AskRestore(row);

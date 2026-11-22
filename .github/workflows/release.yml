@@ -1,8 +1,13 @@
 name: release
 
-# A tag v<host version> makes a GitHub Release with the Linux package, its checksum
-# and a build attestation (proof that this workflow built the file from this commit:
-# `gh attestation verify <file> --repo <owner>/<repo>`).
+# A tag v<host version> makes a GitHub Release with the Linux package, the host
+# release, their checksums and a build attestation for each (proof that this workflow
+# built the file from this commit: `gh attestation verify <file> --repo <owner>/<repo>`).
+#
+# The host release (umitoo-host-<version>.zip) is not for players to download: it is
+# what modding/publish-host.sh sends to the registry, so that what players' managers
+# fetch was built here and not on somebody's machine. It names the Linux package by
+# its hash (manager.json), which is how a manager finds the newer manager.
 #
 # The Windows and macOS packages are built (build.yml) and not attached: the game
 # can't be started with mods there yet, and nothing is signed.
@@ -44,22 +49,30 @@ jobs:
           [[ "$TAG" == "v$version" ]] || { echo "the tag is $TAG and the host is $version" >&2; exit 1; }
           ls dist
           test -f "dist/umitoo-$version-linux-x64.tar.gz"
+          test -f "dist/umitoo-host-$version.zip"
           (cd dist && sha256sum -c SHA256SUMS)
+          # the host release must name the package that is being released
+          unzip -p "dist/umitoo-host-$version.zip" manager.json | grep -q "\"sha256\": \"$(sha256sum "dist/umitoo-$version-linux-x64.tar.gz" | cut -d' ' -f1)\""
           echo "ARCHIVE=dist/umitoo-$version-linux-x64.tar.gz" >> "$GITHUB_ENV"
+          echo "HOST=dist/umitoo-host-$version.zip" >> "$GITHUB_ENV"
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ env.ARCHIVE }}
+          subject-path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.HOST }}
 
       - name: release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" "$ARCHIVE" dist/SHA256SUMS \
+          gh release create "$TAG" "$ARCHIVE" "$HOST" dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --title "Umitoo ${TAG#v}" --verify-tag \
             --notes "The mod manager and host for Linux. Unpack it anywhere and run \`umitoo-manager\`; the README's \"Download\" section has the rest.
 
           Windows and macOS: not yet. The game can't be started with mods there.
+
+          \`${HOST#dist/}\` is the host on its own, as the registry gets it. A manager fetches it by itself: there is nothing to do with it.
 
           Check the file: \`sha256sum -c SHA256SUMS\`, and \`gh attestation verify ${ARCHIVE#dist/} --repo $GITHUB_REPOSITORY\` shows it was built here from this tag."

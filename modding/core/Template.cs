@@ -1,19 +1,68 @@
-// What `umitoo new` writes: a mod project that builds with nothing but the .NET SDK,
+// What `umitoo new` and the manager's "make a mod" write: a mod project that builds with nothing but the .NET SDK,
 // the game and the host installed. Nothing of the game is copied into it or into the
 // built mod: the project compiles against the author's own copy of the game's
 // assemblies where Steam put them, and against the host's.
 //
-// The two paths it needs (GameData, UmitooHost) are not written into the project. The
-// CLI finds them (core/GameInstall.cs) and writes them to umitoo.local.props beside it,
-// which git ignores, so the same project builds on anyone's machine and in an editor.
+// The two paths it needs (GameData, UmitooHost) are not written into the project. They
+// are found (core/GameInstall.cs, and the host beside the program) and written to
+// umitoo.local.props beside it, which git ignores, so the same project builds on
+// anyone's machine and in an editor.
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
-namespace Umitoo.Cli;
+namespace Umitoo;
 
-internal static class Template
+public sealed class TemplateException(string message) : Exception(message);
+
+public static class Template
 {
     public const string LocalProps = "umitoo.local.props";
+
+    /// <summary>"aevv.my-mod" -> "My Mod": the name a new mod starts with.</summary>
+    public static string DisplayName(string id) =>
+        string.Join(' ', id.Split('.').Last().Split('-').Where(p => p != "").Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
+
+    /// <summary>
+    /// Writes a new mod project into a directory that is empty or not there. loader: the
+    /// host's loader directory, which the project compiles against. Without the game the
+    /// project is written with no `game` range and no paths. Throws TemplateException.
+    /// </summary>
+    public static void Create(string id, string directory, GameInstall? game, string loader)
+    {
+        // the manifest reader's own rules decide whether the id is one
+        try
+        {
+            Umitoo.Manifest.Parse($$"""{ "schema": 1, "id": {{System.Text.Json.JsonSerializer.Serialize(id)}}, "version": "0.1.0" }""", ".");
+        }
+        catch (ManifestException)
+        {
+            throw new TemplateException($"'{id}' is not a mod id: it must be owner.name in a-z, 0-9 and '-'");
+        }
+        try
+        {
+            if (File.Exists(directory) || (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any()))
+                throw new TemplateException($"{directory} is not empty");
+            string host = $"{LoadPlan.HostVersion.Major}.{LoadPlan.HostVersion.Minor}";
+            Directory.CreateDirectory(directory);
+            foreach ((string name, string text) in Files(id, DisplayName(id), id.Split('.')[0], game?.Build?.Major.ToString(), host))
+                File.WriteAllText(Path.Combine(directory, name), text);
+            if (game != null) WriteProps(directory, game, loader);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new TemplateException(e.Message);
+        }
+    }
+
+    /// <summary>Writes where the game and the host are on this machine beside a project, when that changed.</summary>
+    public static void WriteProps(string directory, GameInstall game, string loader)
+    {
+        string path = Path.Combine(directory, LocalProps);
+        string text = Props(game.DataDirectory, loader);
+        if (!File.Exists(path) || File.ReadAllText(path) != text) File.WriteAllText(path, text);
+    }
 
     /// <summary>"my-mod" -> "MyMod": the assembly and namespace for an id's name half.</summary>
     public static string CodeName(string id)

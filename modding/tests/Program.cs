@@ -1,7 +1,8 @@
 // Checks the core library: versions and ranges, mod.json reading, the load plan, the
 // game's install, settings, signing keys, release.json, the archive and unpacking
-// one, the manager's store, the saves backup, the launch, the registry's client and
-// a host fetched from the registry.
+// one, the manager's store, the saves backup, the launch, the registry's client,
+// a host fetched from the registry, the manager replacing itself, the uninstall and
+// the new mod's project.
 // No game files needed:  mise exec -- dotnet run --project modding/tests
 using System;
 using System.Collections.Generic;
@@ -784,7 +785,7 @@ try
     new RegistryClient("http://127.0.0.1:8787").Dispose();
 
     // --- a host fetched from the registry (Hosts.cs)
-    byte[] HostArchive(string version, bool reviewed = true, string more = "", string id = ModStore.HostId, bool whole = true, SigningKey? with = null)
+    byte[] HostArchive(string version, bool reviewed = true, string more = "", string id = ModStore.HostId, bool whole = true, SigningKey? with = null, string? manager = null)
     {
         string dir = Path.Combine(root, "host-src" + r++);
         Directory.CreateDirectory(Path.Combine(dir, "loader"));
@@ -792,6 +793,7 @@ try
         File.WriteAllText(Path.Combine(dir, "loader", "ModHost.Loader.dll"), "loader " + version);
         File.WriteAllText(Path.Combine(dir, "loader", "Umitoo.Api.dll"), "api");
         if (whole) File.WriteAllText(Path.Combine(dir, "preload", "linux-x64", "libmodhost.so"), "so");
+        if (manager != null) File.WriteAllText(Path.Combine(dir, ManagerUpdate.FileName), manager);
         File.WriteAllText(Path.Combine(dir, "mod.json"), $$"""{ "schema": 1, "id": "{{id}}", "version": "{{version}}"{{more}} }""");
         Release made = Release.Make(Manifest.ReadDirectory(dir), reviewed);
         made.Sign(with ?? key);
@@ -886,6 +888,228 @@ try
     hostAnswers["/api/host"] = (200, ModJson(ModStore.HostId, "9.9.1"));
     Check(HostNow() == "beside" && HostUpdate.FetchAsync(hostRegistry, store, hostFiles).Result == null, "host update: switched off, it is the host beside the manager and nothing is asked");
     Environment.SetEnvironmentVariable("UMITOO_HOST_UPDATES", null);
+
+    // a host that was given up on, tried again
+    Check(string.Join(" ", store.BadHosts(hostFiles)) == "9.3.0 9.2.0", "bad hosts: the ones given up on, newest first: " + string.Join(" ", store.BadHosts(hostFiles)));
+    store.ForgiveHost(SemVer.Parse("9.3.0"));
+    Check(!store.HostIsBad(SemVer.Parse("9.3.0")) && store.HostIsBad(SemVer.Parse("9.2.0")) && string.Join(" ", store.BadHosts(hostFiles)) == "9.2.0", "bad hosts: one let off is not held back any more, the other still is");
+    store.KeepHost(HostArchive("9.9.3"), "9.9.3", hostFiles);
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    Check(store.SettleHost(1) != null && HostNow() == "9.9.0", "bad hosts: (9.9.3 fails its trial)");
+    store.ForgiveHost(SemVer.Parse("9.9.3"));
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    Check(HostNow() == "9.9.3" && File.Exists(trialFile), "bad hosts: let off, it is the one a start uses, and on trial again");
+    File.Delete(trialFile);
+
+    // --- the manager replacing itself (ManagerUpdate.cs)
+    const string rid = "linux-x64";
+    SemVer newer = SemVer.Parse("9.9.5");
+    string ManagerJson(string version = "9.9.5", string? url = null, string hash = "", long size = 10, string system = rid) =>
+        $$"""{ "version": "{{version}}", "packages": { "{{system}}": { "url": "{{url ?? ManagerUpdate.UrlOf(SemVer.Parse(version), rid)}}", "sha256": "{{(hash == "" ? new string('a', 64) : hash)}}", "size": {{size}} } } }""";
+    ManagerPackage? Says(string json)
+    {
+        string dir = Path.Combine(root, "says" + r++);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ManagerUpdate.FileName), json);
+        return ManagerUpdate.Read(dir, newer, rid);
+    }
+    Check(Says(ManagerJson()) is { Size: 10, RuntimeId: rid, Top: "umitoo-9.9.5-linux-x64" } said && said.Url == "https://github.com/aevv/melvor/releases/download/v9.9.5/umitoo-9.9.5-linux-x64.tar.gz", "manager update: what a host release says of the manager");
+    Check(Says(ManagerJson(version: "9.9.6")) == null && Says(ManagerJson(url: "https://example.org/umitoo-9.9.5-linux-x64.tar.gz")) == null && Says(ManagerJson(url: ManagerUpdate.UrlOf(SemVer.Parse("9.9.6"), rid))) == null,
+        "manager update: only the manager of the host's own version, at that tag's own address");
+    Check(Says(ManagerJson(hash: "xyz")) == null && Says(ManagerJson(hash: new string('A', 64))) == null && Says(ManagerJson(size: 0)) == null && Says(ManagerJson(size: ManagerUpdate.MaxDownload + 1)) == null
+        && Says(ManagerJson(system: "win-x64")) == null && Says("[]") == null && Says("not json") == null, "manager update: a hash, a size or a system that can't be right is nothing");
+    Check(ManagerUpdate.Read(Path.Combine(root, "nowhere"), newer, rid) == null, "manager update: a host release that says nothing");
+
+    store.KeepHost(HostArchive("9.9.5", manager: ManagerJson()), "9.9.5", hostFiles);
+    Check(HostNow() == "9.9.5" && store.ManagerOffer(hostFiles, rid) == null, "manager update: not offered from a host nobody has started yet");
+    store.HostStarting(store.Host(hostFiles), safe: false);
+    StartRecord.Begin(userDir, "9.9.5"); StartRecord.Step(userDir, "ready");
+    Check(store.SettleHost(0) == null && store.ManagerOffer(hostFiles, rid) is { } offered && offered.Version == newer, "manager update: offered once that host has got the game up here");
+    Check(store.ManagerOffer(hostFiles, null) == null && store.ManagerOffer(hostFiles, "osx-arm64") == null, "manager update: not on a system it has no package for");
+    File.AppendAllText(Path.Combine(hostsDir, "9.9.5", ManagerUpdate.FileName), " ");
+    Check(store.ManagerOffer(hostFiles, rid) == null, "manager update: the file is one of the signed ones: changed on disk, it is not believed");
+    File.Delete(StartRecord.PathIn(userDir));
+
+    if (OperatingSystem.IsLinux())
+    {
+        const UnixFileMode runs = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, unrunnable = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        // launcher: what the package's umitoo-manager does when it is started
+        byte[] Tar(string top, string launcher, Action<System.Formats.Tar.TarWriter>? more = null, bool whole = true)
+        {
+            using var bytes = new MemoryStream();
+            using (var zipped = new System.IO.Compression.GZipStream(bytes, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+            using (var tar = new System.Formats.Tar.TarWriter(zipped, System.Formats.Tar.TarEntryFormat.Gnu))
+            {
+                void Entry(string name, string text, UnixFileMode mode) =>
+                    tar.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.RegularFile, name) { Mode = mode, DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)) });
+                tar.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.Directory, top + "/"));
+                Entry(top + "/umitoo-manager", launcher, runs);
+                Entry(top + "/manager/umitoo-manager", "new manager", runs);
+                Entry(top + "/loader/ModHost.Loader.dll", "new loader", unrunnable);
+                Entry(top + "/loader/Umitoo.Api.dll", "new api", unrunnable);
+                if (whole) Entry(top + "/preload/libmodhost.so", "new so", unrunnable);
+                more?.Invoke(tar);
+            }
+            return bytes.ToArray();
+        }
+        var served = new Dictionary<string, byte[]>();
+        var github = new Answers(new Dictionary<string, (int, string)>(), served);
+        ManagerPackage Package(byte[] archive, long? size = null)
+        {
+            served[new Uri(ManagerUpdate.UrlOf(newer, rid)).AbsolutePath] = archive;
+            return new ManagerPackage(newer, rid, ManagerUpdate.UrlOf(newer, rid), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(archive)), size ?? archive.Length);
+        }
+        string? UpdateProblem(Action act)
+        {
+            try { act(); return null; }
+            catch (UpdateException e) { return e.Message; }
+            catch (AggregateException e) when (e.InnerException is UpdateException u) { return u.Message; }
+        }
+        const string top = "umitoo-9.9.5-linux-x64";
+        // the new manager, as far as the swap can tell: it clears .update when it is up
+        const string works = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\nrm -rf .update\necho new >> ran\n";
+        byte[] wholeTar = Tar(top, works);
+        string got = Path.Combine(root, "got.tar.gz");
+        ManagerUpdate.DownloadAsync(Package(wholeTar), got, github).Wait();
+        Check(File.ReadAllBytes(got).SequenceEqual(wholeTar), "manager update: the file that was signed for is kept");
+        Check(UpdateProblem(() => ManagerUpdate.DownloadAsync(Package(wholeTar) with { Sha256 = new string('0', 64) }, got, github).Wait())?.Contains("not the file") == true && !File.Exists(got), "manager update: another file is thrown away");
+        Check(UpdateProblem(() => ManagerUpdate.DownloadAsync(Package(wholeTar, wholeTar.Length - 1), got, github).Wait())?.Contains("bigger") == true && !File.Exists(got), "manager update: nor one bigger than was signed for");
+        served.Clear();
+        Check(UpdateProblem(() => ManagerUpdate.DownloadAsync(Package(wholeTar) with { Url = "https://github.com/gone" }, got, github).Wait())?.Contains("404") == true, "manager update: a download that isn't there");
+
+        string Unpacked(byte[] archive)
+        {
+            string file = Path.Combine(root, "tar" + r++), dir = Path.Combine(root, "untar" + r++);
+            File.WriteAllBytes(file, archive);
+            ManagerUpdate.Unpack(file, Package(archive), dir);
+            return dir;
+        }
+        string untarred = Unpacked(wholeTar);
+        Check(File.ReadAllText(Path.Combine(untarred, "loader", "ModHost.Loader.dll")) == "new loader" && (File.GetUnixFileMode(Path.Combine(untarred, "umitoo-manager")) & UnixFileMode.UserExecute) != 0
+            && (File.GetUnixFileMode(Path.Combine(untarred, "loader", "Umitoo.Api.dll")) & UnixFileMode.UserExecute) == 0, "manager update: untarred without its top directory, a program still a program");
+        string outside = Path.Combine(root, "outside");
+        foreach ((string what, byte[] archive) in new (string, byte[])[]
+        {
+            ("another top directory", Tar("umitoo-1.0.0-linux-x64", works)),
+            ("a path that leaves", Tar(top, works, t => t.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.RegularFile, top + "/../outside") { DataStream = new MemoryStream(new byte[1]) }))),
+            ("a link", Tar(top, works, t => t.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.SymbolicLink, top + "/link") { LinkName = outside }))),
+            ("a file beside the top directory", Tar(top, works, t => t.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "loose") { DataStream = new MemoryStream(new byte[1]) }))),
+            ("the same file twice", Tar(top, works, t => t.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.RegularFile, top + "/umitoo-manager") { DataStream = new MemoryStream(new byte[1]) }))),
+            ("half a manager", Tar(top, works, whole: false)),
+            ("not an archive", "nothing like one"u8.ToArray()),
+        })
+        {
+            string before = string.Join(",", Directory.GetFileSystemEntries(root).Where(e => Path.GetFileName(e).StartsWith("untar")).OrderBy(e => e));
+            Check(UpdateProblem(() => Unpacked(archive)) != null && !File.Exists(outside) && before == string.Join(",", Directory.GetFileSystemEntries(root).Where(e => Path.GetFileName(e).StartsWith("untar")).OrderBy(e => e)),
+                "manager update: refused, and nothing left behind: " + what);
+        }
+
+        // the swap: an installed0, the new one staged beside it, and the script that changes them over
+        string Install(string name)
+        {
+            string at = Path.Combine(root, name);
+            foreach (string dir in new[] { "manager", "loader", "preload" }) Directory.CreateDirectory(Path.Combine(at, dir));
+            File.WriteAllText(Path.Combine(at, "umitoo-manager"), "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho old >> ran\n");
+            File.SetUnixFileMode(Path.Combine(at, "umitoo-manager"), runs);
+            foreach (string file in new[] { "manager/umitoo-manager", "loader/ModHost.Loader.dll", "loader/Umitoo.Api.dll", "preload/libmodhost.so", "manager/only-in-old.dll" }) File.WriteAllText(Path.Combine(at, file), "old");
+            return at;
+        }
+        int Gone()
+        {
+            using var done = System.Diagnostics.Process.Start("/bin/true")!;
+            done.WaitForExit();
+            return done.Id;
+        }
+        void Swap(string at)
+        {
+            using var swap = System.Diagnostics.Process.Start(ManagerUpdate.Swap(at, Gone(), wait: 3))!;
+            swap.WaitForExit();
+        }
+        string installed0 = Install("install");
+        Check(ManagerUpdate.InstallHome(Path.Combine(installed0, "manager")) == installed0 && ManagerUpdate.InstallHome(Path.Combine(root, "store")) == null && ManagerUpdate.InstallHome(Path.Combine(installed0, "loader")) == null,
+            "manager update: only a packaged installed0 is one to replace");
+        ManagerUpdate.StageAsync(Package(wholeTar), installed0, github).Wait();
+        Check(File.ReadAllText(Path.Combine(installed0, "loader", "ModHost.Loader.dll")) == "old" && File.Exists(Path.Combine(installed0, ".update", "new", "umitoo-manager")) && !File.Exists(Path.Combine(installed0, ".update", "download")),
+            "manager update: staged beside the installed0, which is not touched yet");
+        Swap(installed0);
+        for (int i = 0; i < 50 && !File.Exists(Path.Combine(installed0, "ran")); i++) System.Threading.Thread.Sleep(100);
+        Check(File.ReadAllText(Path.Combine(installed0, "ran")) == "new\n" && File.ReadAllText(Path.Combine(installed0, "manager", "umitoo-manager")) == "new manager" && File.ReadAllText(Path.Combine(installed0, "preload", "libmodhost.so")) == "new so"
+            && !File.Exists(Path.Combine(installed0, "manager", "only-in-old.dll")) && !Directory.Exists(Path.Combine(installed0, ".update")) && ManagerUpdate.Finish(installed0) == null,
+            "manager update: swapped in, the new manager started, and nothing of the old one left");
+
+        string unlucky = Install("unlucky");
+        ManagerUpdate.StageAsync(Package(Tar(top, "#!/bin/sh\nexit 1\n")), unlucky, github).Wait();
+        Swap(unlucky);
+        Check(File.ReadAllText(Path.Combine(unlucky, "ran")) == "old\n" && File.ReadAllText(Path.Combine(unlucky, "manager", "umitoo-manager")) == "old" && File.Exists(Path.Combine(unlucky, "manager", "only-in-old.dll"))
+            && File.ReadAllText(Path.Combine(unlucky, "loader", "ModHost.Loader.dll")) == "old", "manager update: a new manager that doesn't start is taken out again, and the old one started");
+        Check(ManagerUpdate.Finish(unlucky)?.Contains("did not start") == true && !Directory.Exists(Path.Combine(unlucky, ".update")) && ManagerUpdate.Finish(unlucky) == null, "manager update: and the old one says so, once");
+        Check(UpdateProblem(() => ManagerUpdate.StageAsync(Package(wholeTar) with { Sha256 = new string('0', 64) }, unlucky, github).Wait()) != null && File.ReadAllText(Path.Combine(unlucky, "manager", "umitoo-manager")) == "old",
+            "manager update: a download that is refused leaves the installed0 alone");
+    }
+
+    // --- the uninstall (Uninstall.cs)
+    {
+        string unRoot = Path.Combine(root, "un-store"), unUser = Path.Combine(root, "un-user"), unHome = Path.Combine(root, "un-home");
+        var un = new ModStore(unRoot, unUser, new[] { key.Public });
+        void Put(params string[] files)
+        {
+            foreach (string f in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(f)!);
+                File.WriteAllText(f, "x");
+            }
+        }
+        void Fill() => Put(Path.Combine(unRoot, "mods", "a.b", "mod.json"), Path.Combine(unRoot, "off", "c.d", "mod.json"), Path.Combine(unRoot, "host", "state"), Path.Combine(unRoot, "logs", "game.log"),
+            Path.Combine(unRoot, "profile"), Path.Combine(unRoot, "profiles", "default.json"), Path.Combine(unRoot, "profiles", "test.json"), Path.Combine(unRoot, "profiles", "test", "user", "save"),
+            Path.Combine(unRoot, "backups", "one", "save"), Path.Combine(unRoot, "removed", "gone", "save"), Path.Combine(unRoot, "mine.txt"),
+            Path.Combine(unUser, "umitoo", "mods", "a.b", "settings.json"), Path.Combine(unUser, "umitoo", "revocations.json"), Path.Combine(unUser, "steam", "1", "saves", "save_a.sav"),
+            Path.Combine(unHome, "umitoo-manager"), Path.Combine(unHome, "manager", "umitoo-manager"), Path.Combine(unHome, "loader", "x.dll"), Path.Combine(unHome, "preload", "libmodhost.so"), Path.Combine(unHome, "LICENSE"));
+        Fill();
+        string Rel(IEnumerable<string> paths) => string.Join(" ", paths.Select(p => Path.GetRelativePath(root, p).Replace('\\', '/')));
+        UninstallPlan careful = un.Uninstall(unHome, saves: false, gameRunning: false);
+        Check(careful.Blocker == null && Rel(careful.Keep) == "un-store/profiles/test un-store/backups un-store/removed", "uninstall: the copies of the saves are kept: " + Rel(careful.Keep));
+        Check(Rel(careful.Remove) == "un-store/mods un-store/off un-store/host un-store/logs un-store/profile un-store/profiles/default.json un-store/profiles/test.json un-user/umitoo un-home/manager un-home/loader un-home/preload un-home/umitoo-manager un-home/LICENSE",
+            "uninstall: what is deleted, each thing by its name: " + Rel(careful.Remove));
+        Check(un.Uninstall(null, false, false) is { } notPackaged && notPackaged.Remove.All(p => !p.StartsWith(unHome)) && notPackaged.Notes.Any(n => n.Contains("not a packaged install")), "uninstall: a manager that isn't a packaged installed0 is left where it is");
+        Check(un.Uninstall(unHome, false, gameRunning: true).Blocker?.Contains("running") == true && StoreProblem(() => Uninstaller.Run(un.Uninstall(unHome, false, true)))?.Contains("running") == true && Directory.Exists(Path.Combine(unRoot, "mods")),
+            "uninstall: not while the game runs");
+        Put(GameInstall.RestoredMarker(unUser));
+        Check(un.Uninstall(unHome, true, false).Blocker?.Contains("Steam Cloud") == true, "uninstall: nor while a backup that was put back waits for the cloud");
+        File.Delete(GameInstall.RestoredMarker(unUser));
+        Check(Uninstaller.Run(careful).Count == 0 && !Directory.Exists(unHome) && !Directory.Exists(Path.Combine(unUser, "umitoo")) && File.Exists(Path.Combine(unUser, "steam", "1", "saves", "save_a.sav"))
+            && string.Join(" ", Directory.GetFileSystemEntries(unRoot).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)) == "backups mine.txt profiles removed"
+            && File.Exists(Path.Combine(unRoot, "profiles", "test", "user", "save")) && !File.Exists(Path.Combine(unRoot, "profiles", "test.json")),
+            "uninstall: gone, with the game's saves, the copies and a file that isn't ours left");
+        Fill();
+        Put(Path.Combine(unHome, "notes.txt"));
+        Check(Uninstaller.Run(un.Uninstall(unHome, saves: true, gameRunning: false)).Count == 0 && string.Join(" ", Directory.GetFileSystemEntries(unRoot).Select(Path.GetFileName)) == "mine.txt"
+            && string.Join(" ", Directory.GetFileSystemEntries(unHome).Select(Path.GetFileName)) == "notes.txt", "uninstall: with the copies too, nothing of ours is left, and nothing else is taken");
+        File.Delete(Path.Combine(unRoot, "mine.txt"));
+        Fill();
+        File.Delete(Path.Combine(unRoot, "mine.txt"));
+        Check(Uninstaller.Run(un.Uninstall(unHome, saves: true, gameRunning: false)).Count == 0 && !Directory.Exists(unRoot) && Directory.Exists(unHome), "uninstall: a directory of ours goes when that leaves it empty, and stays when it doesn't");
+        Check(un.Uninstall(null, true, false).Remove.Count == 0, "uninstall: and then there is nothing to delete");
+    }
+
+    // --- a new mod's project (Template.cs)
+    {
+        string made = Path.Combine(root, "made", "my-mod");
+        string? TemplateProblem(string id, string dir, GameInstall? game = null)
+        {
+            try { Template.Create(id, dir, game, Path.Combine(root, "home", "loader")); return null; }
+            catch (TemplateException e) { return e.Message; }
+        }
+        Check(TemplateProblem("Not An Id", made)?.Contains("not a mod id") == true && !Directory.Exists(made), "template: an id that isn't one");
+        Check(TemplateProblem("aevv.my-mod", made, new GameInstall(gameDir, Path.Combine(gameDir, "data"), SemVer.Parse("26724394"))) == null
+            && string.Join(" ", Directory.GetFiles(made).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)) == ".gitignore Mod.cs MyMod.csproj mod.json umitoo.local.props"
+            && File.ReadAllText(Path.Combine(made, "mod.json")) is var project && project.Contains("\"id\": \"aevv.my-mod\"") && project.Contains("\"name\": \"My Mod\"") && project.Contains("\"game\": \"26724394\"")
+            && project.Contains($"\"host\": \">={LoadPlan.HostVersion.Major}.{LoadPlan.HostVersion.Minor}\"")
+            && File.ReadAllText(Path.Combine(made, Template.LocalProps)).Contains(Path.Combine(root, "home", "loader")), "template: a project for this game build and this host");
+        Check(TemplateProblem("aevv.my-mod", made)?.Contains("not empty") == true, "template: never over what is there");
+        Check(TemplateProblem("aevv.other", Path.Combine(root, "made", "other")) == null && !File.Exists(Path.Combine(root, "made", "other", Template.LocalProps)) && !File.ReadAllText(Path.Combine(root, "made", "other", "mod.json")).Contains("\"game\""),
+            "template: without the game, no game range and no paths");
+        Check(Template.DisplayName("aevv.my-first-mod") == "My First Mod" && Template.CodeName("aevv.3d-view") == "Mod3dView", "template: names from an id");
+    }
 }
 finally
 {

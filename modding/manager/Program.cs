@@ -15,6 +15,11 @@
 //   umitoo-manager --install <file.zip>    no window: install a release from its archive, as
 //                                          downloaded from the registry's site. The same
 //                                          checks as an install from the window
+//   umitoo-manager --uninstall [--saves] [--yes]
+//                                          no window: says what taking umitoo off this
+//                                          machine would delete (core/Uninstall.cs), and
+//                                          with --yes deletes it. The copies of the saves
+//                                          are kept unless --saves is given
 //
 // Everything it does is in the core library (modding/core: ModStore, RegistryClient,
 // Launcher, Package.Extract), which modding/tests checks; this program is the window
@@ -24,7 +29,8 @@
 // (UMITOO_REGISTRY) without an account, and starts the game with the host that lies
 // beside it (UMITOO_HOME, see core/Launcher.cs) or a newer one it fetched from the
 // registry (core/Hosts.cs; never waited for: --play starts with what is there and
-// fetches for next time while the game runs). modding/build.sh builds it into
+// fetches for next time while the game runs). A packaged manager can also replace
+// itself with a newer one, from the window's "about" tab (core/ManagerUpdate.cs). modding/build.sh builds it into
 // build/modhost/manager; modding/manager.sh runs that.
 using System;
 using System.Diagnostics;
@@ -40,6 +46,7 @@ internal static class Program
     {
         if (args.Contains("--play")) return Play(args);
         if (args.Length > 0 && args[0] == "--install") return Install(args[1..]);
+        if (args.Length > 0 && args[0] == "--uninstall") return Uninstall(args[1..]);
         ScaleForXWayland();
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
@@ -79,6 +86,42 @@ internal static class Program
             return 0;
         }
         catch (Exception e) when (e is StoreException or PackageException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine("umitoo-manager: " + e.Message);
+            return 1;
+        }
+    }
+
+    private static int Uninstall(string[] args)
+    {
+        if (args.Any(a => a is not ("--saves" or "--yes")))
+        {
+            Console.Error.WriteLine("umitoo-manager --uninstall [--saves] [--yes]");
+            return 2;
+        }
+        try
+        {
+            UninstallPlan plan = new ModStore().Uninstall(ManagerUpdate.InstallHome(), args.Contains("--saves"), Launcher.GameRunning());
+            Console.WriteLine(plan.Remove.Count == 0 ? "nothing of umitoo's to delete" : "deletes:");
+            foreach (string path in plan.Remove) Console.WriteLine("  " + path);
+            if (plan.Keep.Count > 0) Console.WriteLine("keeps, as they hold copies of your saves (--saves deletes them too):");
+            foreach (string path in plan.Keep) Console.WriteLine("  " + path);
+            foreach (string note in plan.Notes) Console.WriteLine(note);
+            if (plan.Blocker != null)
+            {
+                Console.Error.WriteLine("umitoo-manager: " + plan.Blocker);
+                return 1;
+            }
+            if (!args.Contains("--yes"))
+            {
+                Console.WriteLine("nothing was deleted: run it again with --yes");
+                return 0;
+            }
+            System.Collections.Generic.IReadOnlyList<string> left = Uninstaller.Run(plan);
+            foreach (string path in left) Console.Error.WriteLine("umitoo-manager: not deleted: " + path);
+            return left.Count == 0 ? 0 : 1;
+        }
+        catch (Exception e) when (e is StoreException or System.IO.IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine("umitoo-manager: " + e.Message);
             return 1;

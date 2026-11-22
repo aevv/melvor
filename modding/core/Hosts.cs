@@ -26,7 +26,12 @@
 // game up once ("good"), each start with it is a trial: HostStarting writes down that
 // one is under way, and SettleHost reads how it went from the host's own record
 // (StartRecord.cs). A start that ended before the game was up, with no mod named, marks
-// that version bad, and the next start is with the host before it.
+// that version bad, and the next start is with the host before it. A player can take the
+// mark off again (ForgiveHost, from the manager's window): the next start with it is a
+// trial once more.
+//
+// A host release may also say where the manager of its version is (manager.json, read
+// by ManagerUpdate.cs): that is how a manager finds out there is a newer one of itself.
 //
 // Nothing here talks to the registry: HostUpdate (below) does, and never before a start.
 // UMITOO_HOST_UPDATES=0 switches both off: the host beside the manager, always.
@@ -81,6 +86,33 @@ public sealed partial class ModStore
 
     /// <summary>Whether a fetched host of this version was given up on after a start that failed.</summary>
     public bool HostIsBad(SemVer version) => HostsMarked("bad").Contains(version.ToString());
+
+    /// <summary>
+    /// The fetched hosts given up on that a start would otherwise use (newer than the one
+    /// beside the manager), newest first.
+    /// </summary>
+    public IReadOnlyList<SemVer> BadHosts(HostFiles bundled) => HostsMarked("bad")
+        .Where(SemVer.IsStrict).Select(SemVer.Parse).Where(v => v.CompareTo(bundled.Version) > 0)
+        .OrderByDescending(v => v).ToList();
+
+    /// <summary>
+    /// Takes the mark off a host that was given up on, so it is tried again: used at the
+    /// next start if it is still kept, fetched again otherwise, and on trial as it was the
+    /// first time. Throws StoreException when the state can't be written.
+    /// </summary>
+    public void ForgiveHost(SemVer version)
+    {
+        try
+        {
+            if (!File.Exists(HostStateFile)) return;
+            string[] kept = File.ReadAllLines(HostStateFile).Where(line => line.Trim() != $"bad {version}").ToArray();
+            File.WriteAllLines(HostStateFile, kept);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException(e.Message);
+        }
+    }
 
     // --- which host
 
@@ -176,6 +208,31 @@ public sealed partial class ModStore
             try { if (Directory.Exists(unpacked)) Directory.Delete(unpacked, recursive: true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>
+    /// The manager a fetched host says there is, when it is newer than this one and that
+    /// host has got the game up on this machine: a host that failed here, or that nobody
+    /// has started yet, is not what a manager should come with. Null when there is none
+    /// for this system. Never throws.
+    /// </summary>
+    public ManagerPackage? ManagerOffer(HostFiles bundled, string? runtimeId)
+    {
+        if (!HostUpdates || runtimeId == null) return null;
+        try
+        {
+            Revocations revoked = Revoked();
+            HashSet<string> good = HostsMarked("good"), bad = HostsMarked("bad");
+            foreach ((SemVer version, string directory) in FetchedHosts())
+            {
+                if (version.CompareTo(bundled.Version) <= 0) break;
+                if (bad.Contains(version.ToString()) || !good.Contains(version.ToString())) continue;
+                if (HostProblem(directory, version, bundled.Version, revoked) != null) continue;
+                if (ManagerUpdate.Read(directory, version, runtimeId) is { } package) return package;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
     }
 
     // --- a first start with a fetched host

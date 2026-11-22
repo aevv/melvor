@@ -206,6 +206,94 @@
           </ScrollViewer>
         </DockPanel>
       </TabItem>
+      <TabItem Header="make a mod">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="muted small" TextWrapping="Wrap" Margin="0,0,0,10"
+                     Text="writes a new mod's project: a small mod that says hello, ready to change. its id is yours and the mod's name, like aevv.my-mod. building it needs the .NET 10 SDK" />
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="2*,3*,Auto" Margin="0,0,0,10">
+            <TextBox Text="{Binding NewModId}" PlaceholderText="owner.name" MaxLength="64" />
+            <TextBox Grid.Column="1" Text="{Binding NewModFolder}" PlaceholderText="{Binding NewModFolderHint}" Margin="8,0,0,0" />
+            <Button Grid.Column="2" Content="make it" Click="MakeMod" IsEnabled="{Binding Idle}" Margin="8,0,0,0" />
+          </Grid>
+          <TextBlock DockPanel.Dock="Top" Classes="muted" IsVisible="{Binding NothingMade}" Margin="0,8" Text="nothing made yet" />
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Made}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:MadeRow">
+                  <Border Classes="row">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Classes="name" Text="{Binding Name}" />
+                          <TextBlock Classes="muted" Text="{Binding Id}" Margin="8,0,0,0" VerticalAlignment="Bottom" />
+                        </StackPanel>
+                        <TextBlock Classes="muted small" Text="{Binding Directory}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="quiet" Content="open folder" Click="OpenMade" Margin="12,0,0,0" VerticalAlignment="Top" />
+                      <Button Grid.Column="2" Content="build" Click="BuildMade" Margin="8,0,0,0" VerticalAlignment="Top" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="about">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding AboutLine}" TextWrapping="Wrap" />
+                <TextBlock Classes="muted small" Text="{Binding StoreLine}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="quiet" Content="source on github" Click="OpenSource" Margin="12,0,0,0" VerticalAlignment="Top" />
+            </Grid>
+
+            <!-- a newer manager -->
+            <Border Classes="row" IsVisible="{Binding HasManagerUpdate}" Margin="0">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="good" Text="{Binding ManagerUpdateText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="update and restart" Click="UpdateManager" IsVisible="{Binding CanUpdateSelf}" IsEnabled="{Binding Idle}" Margin="12,0,0,0" VerticalAlignment="Top" />
+              </Grid>
+            </Border>
+
+            <!-- a fetched host that was given up on -->
+            <ItemsControl ItemsSource="{Binding BadHosts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:BadHostRow">
+                  <Border Classes="row caution">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="warn" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Content="try it again" Click="RetryHost" Margin="12,0,0,0" VerticalAlignment="Top" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- taking it all off again -->
+            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,8,0,0">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="muted small" TextWrapping="Wrap"
+                           Text="uninstall deletes every mod, its settings and umitoo itself, and leaves the game as it was. the copies of your saves are kept unless you tick the box" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <CheckBox IsChecked="{Binding UninstallSaves}" Content="delete the save backups and profiles' own saves too" />
+                  <Button Grid.Column="1" Classes="quiet" Content="uninstall" Click="AskUninstall" IsEnabled="{Binding Idle}" Margin="12,0,0,0" />
+                </Grid>
+                <Border Classes="row caution" IsVisible="{Binding HasPendingUninstall}" Margin="0">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Classes="warn small" Text="{Binding UninstallText}" TextWrapping="Wrap" />
+                    <Button Grid.Column="1" Classes="quiet" Content="cancel" Click="CancelUninstall" Margin="12,0,0,0" VerticalAlignment="Top" />
+                    <Button Grid.Column="2" Content="delete it all" Click="ConfirmUninstall" IsEnabled="{Binding Idle}" Margin="8,0,0,0" VerticalAlignment="Top" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

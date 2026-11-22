@@ -14,6 +14,10 @@ the command line is `modding/umitoo`; below it is written `umitoo`.
 saves, with Steam Cloud saves off. Your real saves are not touched. `umitoo where` says
 what it found on your machine (the game, its build, the host).
 
+The mod manager's "make a mod" tab writes the same project as `umitoo new` and builds
+it, for when the manager is all you have installed. Trying a mod in the game and
+publishing it need the command line.
+
 ## What is in a project
 
     mod.json              what the mod is (below)
