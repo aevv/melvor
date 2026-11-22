@@ -1,0 +1,102 @@
+name: build
+
+# Builds everything under modding/ on Linux, Windows and macOS, runs the core's checks
+# and makes that system's package (modding/package.sh), kept as a workflow artifact.
+# Only the Linux package starts the game with mods; the other two are built so that
+# they keep building. release.yml calls this for a tag.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rids: linux-x64
+          - os: windows-latest
+            rids: win-x64
+          - os: macos-latest
+            rids: osx-arm64 osx-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # the example mods are left out: they build against the installed game
+      - name: build
+        run: |
+          for project in loader api cli manager tests; do
+            dotnet build "modding/$project" -c Release -v q -clp:NoSummary
+          done
+
+      # the checks have only ever been made to pass on Linux. On the other two a
+      # failure is shown in the run's summary and doesn't stop the package being built
+      - name: checks
+        id: checks
+        continue-on-error: ${{ runner.os != 'Linux' }}
+        run: dotnet run --project modding/tests -c Release --no-build
+
+      - name: package
+        run: modding/package.sh ${{ matrix.rids }}
+
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ runner.os }}"
+            echo "- checks: ${{ steps.checks.outcome }}"
+            echo '```'
+            cat build/package/SHA256SUMS 2>/dev/null || echo "no package"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: umitoo-${{ runner.os }}
+          path: |
+            build/package/*.tar.gz
+            build/package/*.zip
+            build/package/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  # the checks that need neither the game nor a database (CONTRIBUTING.md)
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: checks
+        run: |
+          for check in combat-sim gp-mods gp-gather luck luck-share bank-config sortable stats mods mod-release; do
+            echo "::group::$check"
+            node "tools/test-$check.mjs"
+            echo "::endgroup::"
+          done

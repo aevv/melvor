@@ -1,0 +1,98 @@
+diff --git i/modules/mono/mono_gd/gd_mono.cpp w/modules/mono/mono_gd/gd_mono.cpp
+index 8805ab6..15c0ce2 100644
+--- i/modules/mono/mono_gd/gd_mono.cpp
++++ w/modules/mono/mono_gd/gd_mono.cpp
+@@ -428,6 +428,29 @@ using godot_plugins_initialize_fn = bool (*)(void *, bool, gdmono::PluginCallbac
+ using godot_plugins_initialize_fn = bool (*)(void *, GDMonoCache::ManagedCallbacks *, const void **, int32_t);
+ #endif
+ 
++// MODHOST: kept so a mod loader assembly can be started once the game's own assembly is up.
++static load_assembly_and_get_function_pointer_fn modhost_load_assembly_and_get_function_pointer = nullptr;
++
++// MODHOST_LOADER=<path to a .NET assembly> runs its ModHost.Entry.Init() after the game's scripts are registered.
++static void modhost_start_loader() {
++	const String loader = OS::get_singleton()->get_environment("MODHOST_LOADER");
++	if (loader.is_empty() || modhost_load_assembly_and_get_function_pointer == nullptr) {
++		return;
++	}
++	using modhost_init_fn = void (*)();
++	modhost_init_fn init = nullptr;
++	const String type_name = "ModHost.Entry, " + loader.get_file().get_basename();
++	int rc = modhost_load_assembly_and_get_function_pointer(get_data(str_to_hostfxr(loader)),
++			get_data(str_to_hostfxr(type_name)),
++			HOSTFXR_STR("Init"),
++			UNMANAGEDCALLERSONLY_METHOD,
++			nullptr,
++			(void **)&init);
++	ERR_FAIL_COND_MSG(rc != 0 || init == nullptr, "MODHOST: could not load " + loader + " (code " + itos(rc) + ")");
++	print_line("MODHOST: starting loader " + loader);
++	init();
++}
++
+ #ifdef TOOLS_ENABLED
+ godot_plugins_initialize_fn initialize_hostfxr_and_godot_plugins(bool &r_runtime_initialized) {
+ 	godot_plugins_initialize_fn godot_plugins_initialize = nullptr;
+@@ -478,6 +501,8 @@ godot_plugins_initialize_fn initialize_hostfxr_and_godot_plugins(bool &r_runtime
+ 
+ 	print_verbose(".NET: hostfxr initialized");
+ 
++	modhost_load_assembly_and_get_function_pointer = load_assembly_and_get_function_pointer;
++
+ 	int rc = load_assembly_and_get_function_pointer(get_data(assembly_path),
+ 			get_data(str_to_hostfxr("GodotPlugins.Game.Main, " + assembly_name)),
+ 			HOSTFXR_STR("InitializeFromGameProject"),
+@@ -715,6 +740,8 @@ void GDMono::initialize() {
+ #endif
+ 
+ 	initialized = true;
++
++	modhost_start_loader();
+ }
+ 
+ #ifdef TOOLS_ENABLED
+diff --git i/servers/rendering/renderer_rd/shader_rd.cpp w/servers/rendering/renderer_rd/shader_rd.cpp
+index a9739f2..eecd9e6 100644
+--- i/servers/rendering/renderer_rd/shader_rd.cpp
++++ w/servers/rendering/renderer_rd/shader_rd.cpp
+@@ -148,7 +148,41 @@ void ShaderRD::_add_stage(const char *p_code, StageType p_stage_type) {
+ 	}
+ }
+ 
++// MODHOST: built-in shaders can be dumped and replaced from outside the engine.
++// MODHOST_SHADER_DUMP=<dir> writes every built-in shader stage to <dir>/<Name>.<stage>.glsl.
++// MODHOST_SHADER_PATH=<dir>[:<dir>...] replaces a stage with the first <dir>/<Name>.<stage>.glsl found.
++static const char *_modhost_shader_stage(const char *p_code, const char *p_name, const char *p_stage, CharString &r_storage) {
++	if (!p_code) {
++		return p_code;
++	}
++	const String file_name = String(p_name) + "." + p_stage + ".glsl";
++	const String dump_dir = OS::get_singleton()->get_environment("MODHOST_SHADER_DUMP");
++	if (!dump_dir.is_empty()) {
++		DirAccess::make_dir_recursive_absolute(dump_dir);
++		Ref<FileAccess> f = FileAccess::open(dump_dir.path_join(file_name), FileAccess::WRITE);
++		if (f.is_valid()) {
++			f->store_string(String::utf8(p_code));
++		}
++	}
++	const String search = OS::get_singleton()->get_environment("MODHOST_SHADER_PATH");
++	if (!search.is_empty()) {
++		for (const String &dir : search.split(":", false)) {
++			const String path = dir.path_join(file_name);
++			if (FileAccess::exists(path)) {
++				r_storage = FileAccess::get_file_as_string(path).utf8();
++				print_line("MODHOST: shader " + file_name + " replaced by " + path);
++				return r_storage.get_data();
++			}
++		}
++	}
++	return p_code;
++}
++
+ void ShaderRD::setup(const char *p_vertex_code, const char *p_fragment_code, const char *p_compute_code, const char *p_name) {
++	CharString modhost_vertex, modhost_fragment, modhost_compute;
++	p_vertex_code = _modhost_shader_stage(p_vertex_code, p_name, "vertex", modhost_vertex);
++	p_fragment_code = _modhost_shader_stage(p_fragment_code, p_name, "fragment", modhost_fragment);
++	p_compute_code = _modhost_shader_stage(p_compute_code, p_name, "compute", modhost_compute);
+ 	name = p_name;
+ 
+ 	if (p_compute_code) {

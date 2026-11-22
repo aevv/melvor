@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "aevv.native",
+  "name": "Native Example",
+  "version": "0.1.0",
+  "author": "aevv",
+  "description": "A GDExtension with a C# half.",
+  "host": ">=0.1",
+  "assembly": "Native.dll",
+  "extensions": [
+    "native.gdextension"
+  ]
+}

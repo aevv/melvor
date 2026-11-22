@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gp · melvor</title>
+  <meta name="description" content="Melvor Idle 2 gp per hour: every skill action, monster and dungeon ranked by what its items sell for" />
+  <link rel="canonical" href="https://melvor.aevv.net/gp/" />
+  <meta property="og:title" content="gp · melvor" />
+  <meta property="og:description" content="every skill action, monster and dungeon ranked by gp per hour" />
+  <meta property="og:url" content="https://melvor.aevv.net/gp/" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="gp.css" />
+</head>
+<body>
+  <header class="site">
+    <a class="home" href="https://melvor.aevv.net/">melvor.aevv.net</a>
+    <button class="menu" type="button" aria-label="menu" aria-expanded="false" aria-controls="site-nav" onclick="this.setAttribute('aria-expanded', this.parentNode.classList.toggle('open'))"><span></span></button>
+    <nav id="site-nav">
+      <a href="https://db.melvor.aevv.net/">database</a>
+      <a href="https://db.melvor.aevv.net/live">live</a>
+      <a href="https://db.melvor.aevv.net/banks/">banks</a>
+      <a href="https://melvor.aevv.net/combat/">combat calculator</a>
+      <a href="https://melvor.aevv.net/gp/" aria-current="page">gp/hour</a>
+      <a href="https://melvor.aevv.net/luck/">luck</a>
+      <a href="https://melvor.aevv.net/save-editor/">save editor</a>
+      <a href="https://aevv.net/">aevv.net</a>
+    </nav>
+  </header>
+  <main class="post gp">
+    <h1>gp per hour</h1>
+    <p class="lede">every skill action, monster and dungeon, ranked by what it makes an hour. base numbers until you add your modifiers</p>
+
+    <div id="app" hidden>
+      <section class="panel" aria-label="settings">
+        <div class="row">
+          <span class="label">show</span>
+          <button type="button" class="link" id="all">all</button>
+          <button type="button" class="link" id="none">none</button>
+        </div>
+        <div class="chips" id="filters"></div>
+
+        <div class="fields">
+          <label class="field">
+            <span class="label">search</span>
+            <input type="search" id="search" placeholder="name, skill or area" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="label">my level</span>
+            <input type="number" id="level" min="1" max="99" step="1" inputmode="numeric" placeholder="any" />
+          </label>
+          <label class="field">
+            <span class="label">kills / hour</span>
+            <input type="number" id="kills" min="0" step="any" inputmode="decimal" />
+          </label>
+        </div>
+        <p class="hint">level hides what you can't do yet and sets cooking and thieving success - empty uses the level each action needs</p>
+        <p class="hint">kills / hour is for every monster. type in a monster's row to give it its own <button type="button" class="link" id="reset-rates">clear those</button></p>
+
+        <label class="field">
+          <span class="label">what an action uses</span>
+          <select id="inputs">
+            <option value="gather">i gather it myself</option>
+            <option value="sell">take it off at sell price</option>
+            <option value="free">ignore it</option>
+          </select>
+        </label>
+        <p class="hint">gathering takes time out of the hour - open a row to see where it goes</p>
+        <label class="check"><input type="checkbox" id="open" /> open chests, nests and geodes when what's inside sells for more</label>
+      </section>
+
+      <details class="panel mods" id="mods" hidden>
+        <summary>modifiers <span class="unit" id="mods-count"></span></summary>
+        <p class="hint">tools, upgrades, potions, astrology and the rest - pick what you have, per skill <button type="button" class="link" id="mods-clear">clear all</button></p>
+        <div class="row">
+          <label class="file">load from a save <input type="file" id="mods-save" accept=".sav,.bak" /></label>
+          <button type="button" class="link" id="mods-save-last" hidden>use the save you loaded</button>
+          <span class="hint" id="mods-save-status" role="status"></span>
+        </div>
+        <p class="hint">reads shop upgrades, toolbelts, pets, astrology, your bonfire and worn gear. runs in your browser, nothing is uploaded</p>
+        <div class="chips" id="mods-tabs" role="tablist"></div>
+        <div id="mods-panel"></div>
+      </details>
+
+      <p class="status" id="status" role="status"></p>
+      <div class="scroll"><table id="table"></table></div>
+      <button type="button" id="more" hidden></button>
+
+      <details class="help">
+        <summary>how's it worked out?</summary>
+        <ul>
+          <li>items at what they sell for, coins as they are</li>
+          <li>gathering: the time to get everything an action uses comes out of the hour, all the way down (ore -> bars -> platebody)</li>
+          <li>each thing comes from whatever gets it fastest at your level - a skill action, or a monster at your kills / hour</li>
+          <li>what else you get while gathering (gems while mining the ore) is sold too</li>
+          <li>nothing to gather it from (shop stuff, farmed crops)? taken off at sell price. same for seeds, plots grow on their own</li>
+          <li>skills at base speed until you switch modifiers on. they change the numbers the way the game does (interval, doubling, preservation, extra and rarer drops, success chances)</li>
+          <li>potions and bait aren't used up, and a toolbelt slot holds 1 thing</li>
+          <li>a save can't tell me your mastery guild ranks, set bonuses or bait - tick those yourself</li>
+          <li>modifiers not here yet: hunting traps, bait and journal, thieving distractions and heists, compost and watering, random events</li>
+          <li>random drops are averaged (gems while mining, bird nests, thieving loot, monster drop tables)</li>
+          <li>cooking and thieving use the success chance at your level, a failed cook still uses the ingredients</li>
+          <li>monsters: avg loot per kill x kills / hour. the <a href="/combat/">combat calculator</a> gives you a real kills / hour</li>
+          <li>dungeons pay on the clear. clears / hour starts at kills / hour / enemies in the dungeon</li>
+          <li>farming is per plot, harvested and replanted straight away, no disease or pests</li>
+          <li>hunting: journal level 0, no bait, cheapest trap, 1 trap per attempt</li>
+          <li>not here: ranching, the grain mill, herblore, astrology, agility, quest fights</li>
+        </ul>
+        <p class="hint" id="version"></p>
+      </details>
+    </div>
+    <noscript><p class="status error">needs javascript</p></noscript>
+  </main>
+  <script type="module" src="gp.js"></script>
+</body>
+</html>

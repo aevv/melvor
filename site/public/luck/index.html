@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>luck · melvor</title>
+  <meta name="description" content="how lucky is your Melvor Idle 2 save: the pets and drops you should have by now, worked out from your save file in your browser" />
+  <link rel="canonical" href="https://melvor.aevv.net/luck/" />
+  <meta property="og:title" content="luck · melvor" />
+  <meta property="og:description" content="the unluckiest thing in your Melvor Idle 2 save" />
+  <meta property="og:url" content="https://melvor.aevv.net/luck/" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="luck.css" />
+</head>
+<body>
+  <header class="site">
+    <a class="home" href="https://melvor.aevv.net/">melvor.aevv.net</a>
+    <button class="menu" type="button" aria-label="menu" aria-expanded="false" aria-controls="site-nav" onclick="this.setAttribute('aria-expanded', this.parentNode.classList.toggle('open'))"><span></span></button>
+    <nav id="site-nav">
+      <a href="https://db.melvor.aevv.net/">database</a>
+      <a href="https://db.melvor.aevv.net/live">live</a>
+      <a href="https://db.melvor.aevv.net/banks/">banks</a>
+      <a href="https://melvor.aevv.net/combat/">combat calculator</a>
+      <a href="https://melvor.aevv.net/gp/">gp/hour</a>
+      <a href="https://melvor.aevv.net/luck/" aria-current="page">luck</a>
+      <a href="https://melvor.aevv.net/save-editor/">save editor</a>
+      <a href="https://aevv.net/">aevv.net</a>
+    </nav>
+  </header>
+  <main class="post luck">
+    <h1>luck</h1>
+    <p class="lede">the unluckiest thing in your save. runs in your browser, nothing is uploaded</p>
+
+    <section id="shared" hidden>
+      <div id="shared-card"></div>
+      <p class="hint">someone sent you this - drop your own save to see yours</p>
+    </section>
+
+    <details class="help">
+      <summary>where are my saves?</summary>
+      <p>one file per character slot, <code>save_&lt;id&gt;.sav</code>, in the user data folder:</p>
+      <ul>
+        <li>Linux: <code>~/.local/share/Games By Malcs/Melvor Idle 2/steam/&lt;steam id&gt;/saves/</code></li>
+        <li>Windows: <code>%APPDATA%\Games By Malcs\Melvor Idle 2\steam\&lt;steam id&gt;\saves\</code></li>
+        <li>macOS: <code>~/Library/Application Support/Games By Malcs/Melvor Idle 2/steam/&lt;steam id&gt;/saves/</code></li>
+      </ul>
+      <p>Linux path tested, Windows and macOS follow Godot's defaults</p>
+    </details>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".sav,.bak" />
+      <span><strong>choose a .sav file</strong> or drop it here</span>
+    </label>
+    <p class="status" id="status" role="status"></p>
+
+    <section id="result" hidden>
+      <div id="headline"></div>
+      <div id="lucky"></div>
+      <label class="check"><input type="checkbox" id="with-name" /> put my character's name on shared cards</label>
+      <p class="hint">share keeps the numbers on the card for a short link - nothing else from your save</p>
+
+      <h2>everything checked</h2>
+      <label class="check"><input type="checkbox" id="demo" /> i played the demo on this save</label>
+      <p class="hint">the demo had no pets and some items didn't drop there, so old saves get messed up numbers. ticked, those drops are left out and pets only count xp past level 60</p>
+      <div class="scroll">
+        <table id="table">
+          <thead><tr></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint" id="count"></p>
+
+      <h2>how it's worked out</h2>
+      <ul class="notes">
+        <li>pets: every xp gain rolls xp / 13,034,431, so it's your skill's xp against that</li>
+        <li>drops: kills per monster and dungeon clears against the drop tables. kills inside a dungeon drop nothing, so they're taken off (~ marks a row where that's an estimate)</li>
+        <li>thieving: successful pickpockets against the loot tables</li>
+        <li>base chances - gear, potions and doubling aren't counted, so the lucky end reads luckier than it was</li>
+        <li>with this many things checked something always looks odd. the headline needs 20 tries (1,000 xp for a pet) first</li>
+        <li>not checked yet: gems, bird nests, fishing specials, agility, astrology</li>
+      </ul>
+    </section>
+  </main>
+  <script type="module" src="luck.js"></script>
+</body>
+</html>

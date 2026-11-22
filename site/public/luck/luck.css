@@ -1,0 +1,127 @@
+/* luck page additions on top of aevv.net's /styles.css (same look as the gp/hour page). */
+
+.luck { --line: #3b4050; --bad: #f7768e; --good: #9ece6a; }
+.luck .lede { color: var(--muted); margin-top: -0.75rem; }
+.luck .hint { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0.75rem; }
+.luck .status { min-height: 1.5rem; font-size: 0.9rem; color: var(--muted); }
+.luck .status.error { color: var(--bad); }
+@media (max-width: 900px) {
+  .site, main.luck { max-width: none; }
+}
+
+.luck .help {
+  margin: 1rem 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 0.9rem;
+}
+.luck .help summary { cursor: pointer; color: var(--accent); }
+.luck .help code { word-break: break-all; }
+
+.luck .drop {
+  display: block;
+  margin: 1.5rem 0 0.5rem;
+  padding: 2rem 1rem;
+  border: 2px dashed var(--line);
+  border-radius: 10px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--muted);
+}
+.luck .drop:hover, .luck .drop.over { border-color: var(--accent); color: var(--fg); }
+.luck .drop strong { color: var(--accent); font-weight: 600; }
+.luck .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.luck .drop:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.luck .card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--code-bg);
+  padding: 1.25rem 1.25rem 1rem;
+  margin: 1rem 0 0.75rem;
+}
+.luck .card .kicker { font-size: 0.8rem; color: var(--muted); margin: 0 0 0.5rem; }
+.luck .card .title { display: flex; align-items: center; gap: 0.9rem; margin: 0; }
+.luck .card .title .icon { width: 56px; height: 56px; margin: 0; image-rendering: auto; }
+.luck .card .title span { font-size: 1.35rem; line-height: 1.3; color: var(--heading); font-weight: 600; text-wrap: balance; }
+.luck .card .odds { font-size: 2.2rem; font-weight: 700; color: var(--bad); margin: 0.75rem 0 0; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.luck .card.good .odds { color: var(--good); }
+.luck .card.fine .odds { color: var(--fg); }
+.luck .card .sub { margin: 0.25rem 0 0; color: var(--fg); }
+
+.luck .share { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.luck .share .status { min-height: 0; }
+.luck [hidden] { display: none; }
+.luck button.primary { background: var(--accent); border-color: var(--accent); color: var(--code-bg); font-weight: 600; padding: 0.4rem 1.1rem; }
+.luck button.primary:hover { filter: brightness(1.1); }
+.luck button.primary:disabled { opacity: 0.5; cursor: default; filter: none; }
+.luck .sharebox { margin: 0 0 1.25rem; }
+.luck .share.link { margin-top: 0.5rem; }
+.luck .share.link input {
+  font: inherit; font-size: 0.9rem; color: var(--heading); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 0.3rem 0.55rem; width: 22rem; max-width: 100%;
+}
+.luck button {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.3rem 0.65rem;
+  cursor: pointer;
+}
+.luck button:hover { border-color: var(--accent); }
+.luck :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.luck button.sort { border: 0; background: none; padding: 0; color: inherit; font-weight: inherit; font-size: inherit; }
+.luck button.sort:hover, .luck th[aria-sort] button.sort { color: var(--heading); }
+.luck .check { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer; }
+.luck .check input { accent-color: var(--accent); }
+
+.luck .icon { width: 18px; height: 18px; object-fit: contain; flex: none; vertical-align: -4px; margin-right: 0.35rem; }
+.luck .icon.none { display: inline-block; }
+
+.luck .scroll { overflow-x: auto; }
+.luck table { font-size: 0.85rem; width: 100%; margin: 0.5rem 0; border-collapse: collapse; }
+.luck th, .luck td { padding: 0.3rem 0.5rem; border: 0; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.luck thead th { color: var(--muted); font-weight: 600; border-bottom-color: var(--line); }
+.luck .num { font-variant-numeric: tabular-nums; }
+.luck th.num, .luck td.num { text-align: right; }
+.luck td.from, .luck .unit { color: var(--muted); }
+.luck tbody > tr.row { cursor: pointer; }
+.luck tbody > tr.row:hover td { background: var(--code-bg); }
+.luck tr.few td { opacity: 0.55; }
+.luck td.worse.odd { color: var(--bad); font-weight: 600; }
+.luck td.better.odd { color: var(--good); font-weight: 600; }
+.luck a.obj { text-decoration: none; }
+.luck a.obj:hover { text-decoration: underline; }
+.luck tr.detail > td { background: var(--code-bg); padding: 0.5rem 1rem 0.75rem 2rem; white-space: normal; }
+.luck tr.detail table { width: auto; margin: 0 0 0.4rem; }
+.luck tr.detail p { margin: 0.15rem 0; color: var(--muted); }
+
+/* Phones: each row is a few short lines instead of eight columns to scroll across. The
+   labels here stand in for the column titles (COLS in luck.js); the header stays as a row
+   of sort buttons. */
+@media (max-width: 600px) {
+  .luck #table, .luck #table > thead, .luck #table > tbody { display: block; }
+  .luck #table > thead > tr { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--line); }
+  .luck #table > thead th { padding: 0; border: 0; }
+  .luck #table > tbody > tr.row { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; align-items: baseline; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+  .luck #table > tbody > tr.row > td { padding: 0; border: 0; text-align: left; }
+  .luck #table > tbody > tr.row > td:nth-child(1) { flex: 1 1 55%; white-space: normal; }
+  .luck #table > tbody > tr.row > td.from { flex: 0 1 auto; margin-left: auto; white-space: normal; text-align: right; }
+  .luck #table > tbody > tr.row > td:nth-child(n+3)::before { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+  .luck #table > tbody > tr.row > td:nth-child(3)::before { content: "tries "; }
+  .luck #table > tbody > tr.row > td:nth-child(4) { display: none; }
+  .luck #table > tbody > tr.row > td:nth-child(5)::before { content: "expected "; }
+  .luck #table > tbody > tr.row > td:nth-child(6)::before { content: "got "; }
+  .luck #table > tbody > tr.row > td:nth-child(7)::before { content: "this bad "; }
+  .luck #table > tbody > tr.row > td:nth-child(8)::before { content: "this good "; }
+  .luck #table > tbody > tr.detail, .luck #table > tbody > tr.detail > td { display: block; }
+  .luck tr.detail > td { padding: 0.5rem 0.5rem 0.75rem; overflow-x: auto; }
+}
+
+.luck .notes { font-size: 0.9rem; color: var(--muted); padding-left: 1.1rem; }
+.luck .notes li { margin: 0.25rem 0; }

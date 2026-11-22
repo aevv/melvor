@@ -1,0 +1,77 @@
+{
+  "name": "melvor-aevv-net",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  // Fonts for the shared luck cards (src/luck-card.js) are imported as bytes.
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    // The Worker routes by host (db.melvor.aevv.net shares paths like "/" with the static
+    // site), so it sees every request and passes static ones to ASSETS.
+    "run_worker_first": true
+  },
+  "r2_buckets": [
+    // Game icons/images, uploaded from a local machine by tools/upload-assets.sh.
+    { "binding": "GAME_ASSETS", "bucket_name": "melvor-aevv-net-assets" }
+  ],
+  "d1_databases": [
+    // Game database, imported from a local machine by tools/db-pipeline.sh. The id here is
+    // a placeholder, which is all `wrangler dev`, --local commands and a dry run need.
+    // Anything that touches the real database goes through tools/wrangler-remote.sh, which
+    // writes the real id (D1_DATABASE_ID, or the file site/.database-id) into a copy.
+    { "binding": "DB", "database_name": "melvor-db", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  // Visitor statistics (src/stats.js), read back by /admin/stats. The secret STATS_SALT
+  // makes the per-day visitor hash; STATS_ACCOUNT_ID and STATS_API_TOKEN (Account
+  // Analytics: Read) let the admin page query the dataset.
+  "analytics_engine_datasets": [{ "binding": "STATS", "dataset": "melvor_site" }],
+  "vars": {
+    // Game version (Steam buildid) the database serves by default. Other imported versions
+    // are at /v/<buildid>/. tools/db-pipeline.sh sets this after an import.
+    "DATA_VERSION": "26724394",
+    // Live player counts (src/presence.js): the game's backend, and the most actions the
+    // cron polls per run. The secrets NAKAMA_SERVER_KEY and NAKAMA_CUSTOM_ID are set with
+    // `wrangler secret put`; without them the cron does nothing.
+    "NAKAMA_HOST": "melvoridle2prod.us-east1.nakamacloud.io",
+    "PRESENCE_BATCH": "150",
+    // Bank layouts (src/db/banks-api.js): "on" lets visitors paste the game's cloud codes,
+    // which the Worker then looks up on the game's backend. Off until that's agreed.
+    "BANK_CLOUD_LOOKUP": "off"
+    // Set with `wrangler secret put`, not here:
+    // - Admin pages (src/db/admin.js), behind Cloudflare Access: ACCESS_TEAM_DOMAIN (the
+    //   Zero Trust team domain, "<team>.cloudflareaccess.com"), ACCESS_AUD (the Access
+    //   application's audience tag) and ADMIN_EMAILS (comma-separated). While any of the
+    //   three is empty, every /admin/ request gets a 403.
+    // - The automatic review of mods (src/mods/review.js): REVIEW_REPO ("owner/name", the
+    //   repository whose workflow reads a release), REVIEW_GITHUB_TOKEN (Actions: write on
+    //   that repository only) starts it, and REVIEW_CLIENT_ID (the client id of the Access
+    //   service token its runner uses) lets it post what it found. Without them releases
+    //   just wait for a person.
+  },
+  // Per-visitor limits for bank layouts: publishing and copy counts, and cloud code lookups;
+  // and for shared luck cards (src/luck-share.js).
+  "ratelimits": [
+    { "name": "BANK_WRITE", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "BANK_LOOKUP", "namespace_id": "1002", "simple": { "limit": 6, "period": 60 } },
+    { "name": "LUCK_SHARE", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } },
+    { "name": "EVENTS", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } },
+    // The mod registry (src/mods/): sign-in attempts and uploads.
+    { "name": "MODS_WRITE", "namespace_id": "1005", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "triggers": { "crons": ["* * * * *"] },
+  // Worker version id, part of the database page cache key.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "workers_dev": false,
+  // mods.melvor.aevv.net is the mod registry (src/mods/): routed, but not linked from the
+  // header, the home page or a sitemap yet. Its secrets: MODS_REGISTRY_KEY (the
+  // signing key, the text of a key file), GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (sign-in).
+  "routes": [
+    { "pattern": "melvor.aevv.net", "custom_domain": true },
+    { "pattern": "db.melvor.aevv.net", "custom_domain": true },
+    { "pattern": "mods.melvor.aevv.net", "custom_domain": true }
+  ],
+  "observability": { "enabled": true }
+}

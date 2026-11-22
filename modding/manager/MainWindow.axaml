@@ -1,0 +1,211 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="using:Umitoo.Manager"
+        x:Class="Umitoo.Manager.MainWindow"
+        x:DataType="m:ManagerModel"
+        Title="umitoo" Width="920" Height="660" MinWidth="620" MinHeight="420">
+  <DockPanel Margin="24,18,24,14">
+
+    <!-- the game, and starting it -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="umitoo" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Heading}" />
+        <TextBlock Classes="muted small" Text="{Binding GameLine}" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="quiet" Content="play without mods" Click="PlayPlain" IsEnabled="{Binding Idle}" Margin="0,0,8,0" />
+      <Button Grid.Column="2" Classes="primary" Content="{Binding PlayText}" Click="PlayModded" IsEnabled="{Binding Idle}" />
+    </Grid>
+
+    <!-- the last start with mods didn't finish -->
+    <Border DockPanel.Dock="Top" Classes="row caution" IsVisible="{Binding HasCrash}" Margin="0,0,0,8">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Classes="warn" Text="{Binding Crash}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="quiet" Content="dismiss" Click="DismissCrash" Margin="12,0,0,0" VerticalAlignment="Top" />
+        <Button Grid.Column="2" Content="{Binding CrashAction}" Click="SwitchCrashedOff" IsEnabled="{Binding Idle}" Margin="8,0,0,0" VerticalAlignment="Top" />
+      </Grid>
+    </Border>
+
+    <!-- a start with a mod nobody checked, or a cheat: said each time -->
+    <Border DockPanel.Dock="Top" Classes="row caution" IsVisible="{Binding HasPendingStart}" Margin="0,0,0,8">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Classes="warn" Text="{Binding PendingStart}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="quiet" Content="cancel" Click="CancelStart" Margin="12,0,0,0" VerticalAlignment="Top" />
+        <Button Grid.Column="2" Content="start anyway" Click="ConfirmStart" IsEnabled="{Binding Idle}" Margin="8,0,0,0" VerticalAlignment="Top" />
+      </Grid>
+    </Border>
+
+    <!-- one line saying what just happened -->
+    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,8,0,0">
+      <Panel>
+        <TextBlock Classes="muted small" Text="{Binding Status}" IsVisible="{Binding StatusIsFine}" TextWrapping="Wrap" />
+        <TextBlock Classes="bad small" Text="{Binding Status}" IsVisible="{Binding StatusIsError}" TextWrapping="Wrap" />
+      </Panel>
+    </Border>
+
+    <TabControl Padding="0,12,0,0">
+      <TabItem Header="{Binding InstalledTitle}">
+        <DockPanel>
+          <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Content="update all" Click="UpdateAll" IsVisible="{Binding AnyUpdate}" IsEnabled="{Binding Idle}" Margin="0,8,0,0" />
+          <TextBlock DockPanel.Dock="Top" Classes="muted" IsVisible="{Binding NothingInstalled}" Margin="0,8"
+                     Text="nothing installed yet. pick something under browse" />
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Installed}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:InstalledRow">
+                  <Border Classes="row">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                      <ToggleSwitch IsChecked="{Binding Enabled, Mode=OneWay}" Click="Toggle" OnContent="on" OffContent="off" Margin="0,0,14,0" VerticalAlignment="Top" />
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Classes="name" Text="{Binding Name}" />
+                          <TextBlock Classes="muted" Text="{Binding Version}" Margin="8,0,0,0" VerticalAlignment="Bottom" />
+                          <Border Classes="badge good" IsVisible="{Binding ReviewIsFine}"><TextBlock Text="{Binding Review}" /></Border>
+                          <Border Classes="badge warn" IsVisible="{Binding ReviewIsBad}"><TextBlock Text="{Binding Review}" /></Border>
+                          <Border Classes="badge" IsVisible="{Binding IsCheat}"><TextBlock Text="cheat" /></Border>
+                        </StackPanel>
+                        <TextBlock Classes="muted small" Text="{Binding Id}" />
+                        <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" TextWrapping="Wrap" />
+                        <TextBlock Classes="bad small" Text="{Binding Problem}" IsVisible="{Binding HasStop}" TextWrapping="Wrap" />
+                        <TextBlock Classes="warn small" Text="{Binding Problem}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="2" Content="{Binding UpdateText}" IsVisible="{Binding HasUpdate}" Click="Update" Margin="12,0,0,0" VerticalAlignment="Top" />
+                      <Button Grid.Column="3" Classes="quiet" Content="remove" Click="Remove" Margin="8,0,0,0" VerticalAlignment="Top" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="browse">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBox Text="{Binding Search}" PlaceholderText="search the registry" />
+            <Button Grid.Column="1" Classes="quiet" Content="refresh" Click="Refresh" IsEnabled="{Binding Idle}" Margin="8,0,0,0" />
+          </Grid>
+
+          <!-- a release that isn't on the list, by the link its author gave out -->
+          <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Text="{Binding Link}" PlaceholderText="or paste a mod's direct link" />
+              <Button Grid.Column="1" Content="look up" Click="LookUp" IsEnabled="{Binding Idle}" Margin="8,0,0,0" />
+            </Grid>
+            <Border Classes="row caution" IsVisible="{Binding HasPending}" Margin="0">
+              <Grid ColumnDefinitions="*,Auto,Auto" DataContext="{Binding Pending}" x:DataType="m:BrowseRow">
+                <StackPanel Spacing="2">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Classes="name" Text="{Binding Name}" />
+                    <Border Classes="badge warn" IsVisible="{Binding Unreviewed}"><TextBlock Text="unreviewed" /></Border>
+                    <Border Classes="badge" IsVisible="{Binding IsCheat}"><TextBlock Text="cheat" /></Border>
+                  </StackPanel>
+                  <TextBlock Classes="muted small" Text="{Binding Line}" />
+                  <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" TextWrapping="Wrap" />
+                  <TextBlock Classes="warn small" IsVisible="{Binding Unreviewed}" TextWrapping="Wrap"
+                             Text="nobody has checked this mod. a mod is code that runs on your computer, so only install it if you trust whoever sent you the link" />
+                  <TextBlock Classes="warn small" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="quiet" Content="cancel" Click="CancelPending" Margin="12,0,0,0" VerticalAlignment="Top" />
+                <Button Grid.Column="2" Content="{Binding Action}" IsEnabled="{Binding CanInstall}" Click="ConfirmPending" Margin="8,0,0,0" VerticalAlignment="Top" />
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding BrowseEmpty}" IsVisible="{Binding HasBrowseEmpty}" Margin="0,8" />
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Browse}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:BrowseRow">
+                  <Border Classes="row">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Classes="name" Text="{Binding Name}" />
+                          <Border Classes="badge" IsVisible="{Binding IsCheat}"><TextBlock Text="cheat" /></Border>
+                        </StackPanel>
+                        <TextBlock Classes="muted small" Text="{Binding Line}" />
+                        <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" TextWrapping="Wrap" />
+                        <TextBlock Classes="warn small" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="{Binding Action}" IsEnabled="{Binding CanInstall}" Click="Install" Margin="12,0,0,0" VerticalAlignment="Top" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="{Binding BackupsTitle}">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBlock Classes="muted small" Text="{Binding BackupsLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="back up now" Click="BackUpNow" IsEnabled="{Binding Idle}" Margin="12,0,0,0" />
+          </Grid>
+          <Border DockPanel.Dock="Bottom" Classes="row caution" IsVisible="{Binding HasPendingRestore}" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <TextBlock Classes="warn" Text="{Binding RestoreText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="quiet" Content="cancel" Click="CancelRestore" Margin="12,0,0,0" VerticalAlignment="Top" />
+              <Button Grid.Column="2" Content="put them back" Click="ConfirmRestore" IsEnabled="{Binding Idle}" Margin="8,0,0,0" VerticalAlignment="Top" />
+            </Grid>
+          </Border>
+          <TextBlock DockPanel.Dock="Top" Classes="muted" IsVisible="{Binding NoBackups}" Margin="0,8" Text="no backups yet. one is made the first time the game is started from here" />
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Backups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:BackupRow">
+                  <Border Classes="row">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="name" Text="{Binding When}" />
+                        <TextBlock Classes="muted small" Text="{Binding Why}" />
+                        <TextBlock Classes="muted small" Text="{Binding Detail}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="quiet" Content="put back" Click="Restore" Margin="12,0,0,0" VerticalAlignment="Top" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="profiles">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="muted small" TextWrapping="Wrap" Margin="0,0,0,10"
+                     Text="a profile is a set of mods to switch between. one with its own saves plays on a copy of yours and never touches the real ones or steam cloud" />
+          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" Margin="0,8,0,0">
+            <TextBox Text="{Binding NewProfile}" PlaceholderText="a new profile's name" MaxLength="24" />
+            <CheckBox Grid.Column="1" IsChecked="{Binding NewProfileOwnSaves}" Content="its own saves" Margin="12,0,0,0" />
+            <Button Grid.Column="2" Content="make it" Click="CreateProfile" IsEnabled="{Binding Idle}" Margin="12,0,0,0" />
+          </Grid>
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Profiles}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:ProfileRow">
+                  <Border Classes="row">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Classes="name" Text="{Binding Name}" />
+                          <Border Classes="badge good" IsVisible="{Binding Current}"><TextBlock Text="in use" /></Border>
+                          <Border Classes="badge" IsVisible="{Binding OwnSaves}"><TextBlock Text="own saves" /></Border>
+                        </StackPanel>
+                        <TextBlock Classes="muted small" Text="{Binding Mods}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="switch to it" Click="SwitchProfile" IsVisible="{Binding CanSwitch}" Margin="12,0,0,0" VerticalAlignment="Top" />
+                      <Button Grid.Column="2" Classes="quiet" Content="remove" Click="RemoveProfile" IsVisible="{Binding CanRemove}" Margin="8,0,0,0" VerticalAlignment="Top" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

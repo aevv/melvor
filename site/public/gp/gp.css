@@ -1,0 +1,140 @@
+/* gp/hour ranking additions on top of aevv.net's /styles.css (same look as the combat calculator). */
+
+.gp { --line: #3b4050; --bad: #f7768e; --control-bg: var(--bg); --control-border: var(--line); }
+.gp .lede { color: var(--muted); margin-top: -0.75rem; }
+.gp .hint { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0; }
+.gp .status { min-height: 1.5rem; font-size: 0.9rem; color: var(--muted); margin: 1rem 0 0; }
+.gp .status.error { color: var(--bad); }
+@media (max-width: 900px) {
+  .site, main.gp { max-width: none; }
+}
+
+.gp .panel {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--code-bg);
+  padding: 0.75rem 1rem 1rem;
+}
+.gp .row { display: flex; align-items: baseline; gap: 0.5rem; }
+.gp .label { font-size: 0.85rem; color: var(--muted); }
+.gp .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0 0.9rem; }
+.gp .chip {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-size: 0.85rem; padding: 0.2rem 0.55rem;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--bg); cursor: pointer;
+}
+.gp .chip:has(input:checked) { border-color: var(--accent); color: var(--heading); }
+.gp .chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gp .chip input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.gp .chip:not(:has(input:checked)) .icon { opacity: 0.35; filter: grayscale(1); }
+
+.gp .fields { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-bottom: 0.5rem; }
+.gp .field { display: flex; flex-direction: column; gap: 0.2rem; }
+.gp .check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; margin-top: 0.5rem; cursor: pointer; }
+.gp .check input { accent-color: var(--accent); }
+
+.gp input[type="number"], .gp input[type="search"], .gp button {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.3rem 0.55rem;
+}
+.gp input[type="number"] { width: 6rem; }
+.gp input[type="search"] { width: 16rem; max-width: 100%; }
+.gp button { cursor: pointer; }
+.gp :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gp button.link, .gp button.sort { border: 0; background: none; padding: 0; }
+.gp button.link { color: var(--accent); font-size: 0.8rem; padding: 0 0.25rem; }
+.gp button.sort { color: inherit; font-weight: inherit; font-size: inherit; }
+.gp button.sort:hover, .gp th[aria-sort] button.sort { color: var(--heading); }
+
+.gp .icon { width: 18px; height: 18px; object-fit: contain; flex: none; vertical-align: -4px; margin-right: 0.35rem; }
+.gp .icon.none { display: inline-block; }
+.gp .chip .icon { margin: 0; }
+
+.gp .scroll { overflow-x: auto; }
+.gp table { font-size: 0.85rem; width: 100%; margin: 0.5rem 0; border-collapse: collapse; }
+.gp th, .gp td { padding: 0.3rem 0.5rem; border: 0; border-bottom: 1px solid var(--border); text-align: left; }
+.gp thead th { color: var(--muted); font-weight: 600; border-bottom-color: var(--line); white-space: nowrap; }
+.gp .num { font-variant-numeric: tabular-nums; }
+.gp th.num, .gp td.num { text-align: right; white-space: nowrap; }
+.gp td.rank, .gp .unit { color: var(--muted); }
+.gp #table > tbody { counter-reset: rank; }
+.gp #table > tbody > tr:not(.detail) { counter-increment: rank; }
+.gp td.rank::before { content: counter(rank); }
+.gp .unit { font-size: 0.8rem; }
+.gp td.gp { color: var(--heading); font-weight: 600; }
+.gp tr.loss td.gp { color: var(--bad); }
+.gp td.from, .gp td.top { color: var(--muted); }
+.gp tbody > tr:not(.detail) > td { white-space: nowrap; }
+.gp tbody > tr:not(.detail) > td.top { max-width: 13rem; overflow: hidden; text-overflow: ellipsis; }
+.gp a.obj { text-decoration: none; }
+.gp a.obj:hover { text-decoration: underline; }
+.gp td input[type="number"] { width: 4.5rem; padding: 0.1rem 0.35rem; text-align: right; margin-right: 0.35rem; }
+
+.gp tr.detail > td { background: var(--code-bg); padding: 0.25rem 1rem 0.75rem 2.5rem; }
+.gp tr.detail table { width: auto; min-width: min(34rem, 100%); margin: 0; }
+.gp tr.detail tr.in td { color: var(--muted); }
+.gp tr.detail table.gather { margin-top: 0.75rem; }
+.gp .field select { align-self: flex-start; }
+
+/* Phones: each row is three short lines instead of eight columns to scroll across.
+   name and gp/hour, then where it's from and its level, then per hour and "more".
+   The header stays as a row of sort buttons. */
+@media (max-width: 600px) {
+  .gp #table, .gp #table > thead, .gp #table > tbody { display: block; }
+  .gp #table > thead > tr { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--line); }
+  .gp #table > thead th { padding: 0; border: 0; }
+  .gp #table > thead th:not(:has(button)) { display: none; }
+  .gp #table > tbody > tr:not(.detail) {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+    gap: 0.1rem 0.6rem;
+    align-items: baseline;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .gp #table > tbody > tr:not(.detail) > td { padding: 0; border: 0; text-align: left; }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(1) { grid-area: 1 / 1; }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(2) { grid-area: 1 / 2; white-space: normal; }
+  .gp #table > tbody > tr:not(.detail) > td.gp { grid-area: 1 / 3; text-align: right; }
+  .gp #table > tbody > tr:not(.detail) > td.from { grid-area: 2 / 2; white-space: normal; }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(4) { grid-area: 2 / 3; text-align: right; color: var(--muted); }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(4):not(:empty)::before { content: "level "; font-size: 0.8rem; }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(5) { grid-area: 3 / 2; color: var(--muted); }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(5):not(:has(.unit))::after { content: " per hour"; font-size: 0.8rem; }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(5):has(input)::after { content: " per hour"; font-size: 0.8rem; }
+  .gp #table > tbody > tr:not(.detail) > td:nth-child(7) { grid-area: 3 / 3; text-align: right; }
+  .gp #table > tbody > tr:not(.detail) > td.top { display: none; }
+  .gp #table > tbody > tr.detail, .gp #table > tbody > tr.detail > td { display: block; }
+  .gp tr.detail > td { padding: 0.25rem 0.5rem 0.75rem; overflow-x: auto; }
+}
+
+.gp details.mods { margin-top: 0.75rem; padding-bottom: 0.75rem; }
+.gp details.mods > summary { cursor: pointer; color: var(--accent); }
+.gp details.mods[open] > summary { margin-bottom: 0.5rem; }
+.gp .chip.tab { font: inherit; font-size: 0.85rem; color: inherit; }
+.gp .chip.tab:not(:has(input:checked)) .icon { opacity: 1; filter: none; }
+.gp .chip.tab[aria-selected="true"] { border-color: var(--accent); color: var(--heading); }
+.gp .picks { margin-top: 0.5rem; }
+.gp .picks select { max-width: 22rem; }
+.gp .kind { margin-top: 0.75rem; }
+.gp .file { font-size: 0.85rem; color: var(--muted); }
+.gp .file input { font: inherit; font-size: 0.8rem; color: var(--fg); margin-left: 0.4rem; }
+.gp .hint.error { color: var(--bad); }
+.gp .sources { list-style: none; margin: 0.25rem 0 0; padding: 0; columns: 22rem; column-gap: 1.5rem; }
+.gp .sources li { break-inside: avoid; }
+.gp .sources .check { margin-top: 0.2rem; font-size: 0.85rem; align-items: baseline; }
+
+.gp .help {
+  margin: 1.5rem 0 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 0.9rem;
+}
+.gp .help summary { cursor: pointer; color: var(--accent); }

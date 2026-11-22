@@ -1,0 +1,104 @@
+/* Save editor additions on top of aevv.net's /styles.css. */
+
+.editor .lede { color: var(--muted); margin-top: -0.75rem; }
+
+.editor .hint { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0.75rem; }
+
+.editor .help {
+  margin: 1rem 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 0.9rem;
+}
+.editor .help summary { cursor: pointer; color: var(--accent); }
+.editor .help code { word-break: break-all; }
+
+.editor .drop {
+  display: block;
+  margin: 1.5rem 0 0.5rem;
+  padding: 2rem 1rem;
+  border: 2px dashed #3b4050;
+  border-radius: 10px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--muted);
+}
+.editor .drop:hover, .editor .drop.over { border-color: var(--accent); color: var(--fg); }
+.editor .drop strong { color: var(--accent); font-weight: 600; }
+.editor .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+.editor .status { min-height: 1.5rem; font-size: 0.9rem; }
+.editor .status.error { color: #f7768e; }
+.editor .status.ok { color: var(--quote); }
+
+.editor .summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 0.9rem;
+}
+.editor .summary span { color: var(--muted); }
+.editor .summary b { color: var(--heading); font-weight: 600; }
+.editor .warn { color: #e0af68; flex-basis: 100%; }
+
+.editor .scroll { overflow-x: auto; }
+.editor table { font-size: 0.9rem; }
+.editor td.num { width: 1%; white-space: nowrap; }
+
+.editor input, .editor button {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--fg);
+  background: var(--code-bg);
+  border: 1px solid #3b4050;
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+}
+.editor input:focus { outline: none; border-color: var(--accent); }
+.editor input[type="number"] { width: 11rem; max-width: 100%; }
+.editor input:invalid { border-color: #f7768e; }
+.editor button { cursor: pointer; }
+.editor button:hover { border-color: var(--accent); color: var(--accent); }
+.editor button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+.editor button.primary:hover { filter: brightness(1.1); color: var(--bg); }
+.editor button.remove { padding: 0.1rem 0.5rem; color: var(--muted); }
+.editor button.remove:hover { color: #f7768e; border-color: #f7768e; }
+
+.editor .add { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.editor .add #add-name { flex: 1 1 14rem; }
+.editor .add #add-qty { width: 9rem; }
+
+.editor .tab h3 { margin: 1.5rem 0 0.5rem; font-size: 1rem; }
+.editor .tab h3 span { color: var(--muted); font-weight: normal; font-size: 0.85rem; }
+
+.editor .actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 2rem;
+  padding: 1rem 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+.editor .actions .hint { margin: 0; }
+
+.editor td.name span { vertical-align: middle; }
+.editor #skills td.name, .editor #currencies td.name { white-space: nowrap; }
+@media (max-width: 600px) {
+  /* Level and xp side by side without scrolling. */
+  .editor input[type="number"] { width: 7.5rem; }
+  .editor #skills td:nth-child(2) input { width: 4.5rem; }
+  .editor .post th, .editor .post td, .editor th, .editor td { padding-left: 0.4rem; padding-right: 0.4rem; }
+}
+.editor td.name img { width: 24px; height: 24px; margin-right: 0.5rem; vertical-align: middle; }
+.editor tr.changed td.name span { color: var(--accent); }
+.editor tr.changed td.name span::after { content: " *"; }

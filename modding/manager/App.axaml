@@ -1,0 +1,132 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Umitoo.Manager.App"
+             RequestedThemeVariant="Dark">
+  <!-- The look is melvor.aevv.net's (site/public/styles.css): its palette, one monospace font. -->
+  <Application.Resources>
+    <FontFamily x:Key="Mono">avares://umitoo-manager/Fonts#JetBrains Mono</FontFamily>
+    <Color x:Key="BgColor">#21232c</Color>
+    <SolidColorBrush x:Key="Bg" Color="#21232c" />
+    <SolidColorBrush x:Key="Panel" Color="#1a1c23" />
+    <SolidColorBrush x:Key="Deep" Color="#15171d" />
+    <SolidColorBrush x:Key="Line" Color="#343846" />
+    <SolidColorBrush x:Key="Fg" Color="#c5c5c5" />
+    <SolidColorBrush x:Key="Muted" Color="#9aa0aa" />
+    <SolidColorBrush x:Key="Heading" Color="#f3f3f6" />
+    <SolidColorBrush x:Key="Accent" Color="#7aa2f7" />
+    <SolidColorBrush x:Key="Good" Color="#9ece6a" />
+    <SolidColorBrush x:Key="Warn" Color="#e0af68" />
+    <SolidColorBrush x:Key="Bad" Color="#f7768e" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#7aa2f7" RegionColor="#21232c" AltHigh="#15171d" AltMedium="#1a1c23"
+                               BaseHigh="#c5c5c5" BaseMedium="#9aa0aa" ChromeMedium="#1a1c23" ChromeLow="#1a1c23" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource Bg}" />
+      <Setter Property="Foreground" Value="{StaticResource Fg}" />
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+    <Style Selector="TextBlock.small">
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.name">
+      <Setter Property="Foreground" Value="{StaticResource Heading}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="TextBlock.warn">
+      <Setter Property="Foreground" Value="{StaticResource Warn}" />
+    </Style>
+    <Style Selector="TextBlock.bad">
+      <Setter Property="Foreground" Value="{StaticResource Bad}" />
+    </Style>
+    <Style Selector="TextBlock.good">
+      <Setter Property="Foreground" Value="{StaticResource Good}" />
+    </Style>
+
+    <!-- a small outlined word: reviewed, unreviewed, cheat -->
+    <Style Selector="Border.badge">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="BorderBrush" Value="{StaticResource Muted}" />
+    </Style>
+    <Style Selector="Border.badge > TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+    <Style Selector="Border.badge.good">
+      <Setter Property="BorderBrush" Value="{StaticResource Good}" />
+    </Style>
+    <Style Selector="Border.badge.good > TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Good}" />
+    </Style>
+    <Style Selector="Border.badge.warn">
+      <Setter Property="BorderBrush" Value="{StaticResource Warn}" />
+    </Style>
+    <Style Selector="Border.badge.warn > TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Warn}" />
+    </Style>
+
+    <Style Selector="Border.row">
+      <Setter Property="Background" Value="{StaticResource Panel}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Border.row.caution">
+      <Setter Property="BorderBrush" Value="{StaticResource Warn}" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Deep}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#9bb8fa" />
+      <Setter Property="Foreground" Value="{StaticResource Deep}" />
+    </Style>
+    <Style Selector="Button.quiet">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Background" Value="{StaticResource Deep}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Padding" Value="0,6,20,6" />
+    </Style>
+    <Style Selector="ToggleSwitch">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
+  </Application.Styles>
+</Application>

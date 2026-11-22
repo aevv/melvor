@@ -1,0 +1,19 @@
+# Where engine functions are in official Godot export templates, for the detours that
+# modhost_preload.c places in the stock engine. One line per function and build:
+#
+#   version  function  address  bytes
+#
+# version: the engine's version string (--version), release and debug templates alike.
+# address: where the function starts. The templates are fixed-address executables, so
+#          this is the address at run time.
+# bytes:   the function's first instructions, 14 bytes or more, cut on an instruction
+#          boundary, with nothing in them that depends on where they sit (no relative
+#          jump, call or rip-relative operand): they are moved aside and run from
+#          there. Nothing is patched unless the engine holds exactly these bytes.
+#
+# find-setup.py <engine binary> writes the line for a new engine.
+
+# linux_release.x86_64 (what the game ships)
+4.7.2.stable.mono.official.ed1daf0bf  ShaderRD::setup  0x2818830  41574c8dbf4801000041564d89c6
+# linux_debug.x86_64 (modding/editor.sh)
+4.7.2.stable.mono.official.ed1daf0bf  ShaderRD::setup  0x283e9d0  41574c8dbf4801000041564d89c6

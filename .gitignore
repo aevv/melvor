@@ -1,0 +1,22 @@
+# local game data: extracted/decompiled output and save/game-file backups
+extracted/
+backups/
+
+node_modules/
+.wrangler/
+.dev.vars*
+build/
+.cloudflare/
+tools/bank-gamecheck/bin/
+tools/bank-gamecheck/obj/
+
+# signing keys (umitoo keygen); the registry's key lives in modding/keys until going live
+modding/keys/
+*.key
+
+# godot engine source and builds, for engine-level modding
+engine/
+
+# the real D1 database id and the config written with it (tools/wrangler-remote.sh)
+site/.database-id
+site/wrangler.remote.jsonc

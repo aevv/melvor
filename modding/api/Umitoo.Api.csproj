@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Umitoo</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <GameData>$(HOME)/.local/share/Steam/steamapps/common/Melvor Idle 2/data_GamesByMalcs.Melvor2_linuxbsd_x86_64</GameData>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- GodotSharp: the installed game's own copy, or, where the game isn't installed
+         (CI, a Windows or macOS build machine), the same engine version from NuGet.
+         Only compiled against: the game brings its own. Keep the version the game's
+         (modding/preload/engine-table.txt names it). -->
+    <Reference Include="GodotSharp" Condition="Exists('$(GameData)/GodotSharp.dll')"><HintPath>$(GameData)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
+    <PackageReference Include="GodotSharp" Version="4.7.2" Condition="!Exists('$(GameData)/GodotSharp.dll')" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.3" />
+    <ProjectReference Include="../core/Umitoo.Core.csproj" />
+  </ItemGroup>
+</Project>

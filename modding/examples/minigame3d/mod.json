@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "aevv.minigame3d",
+  "name": "3D Minigame",
+  "version": "0.1.0",
+  "author": "aevv",
+  "description": "A 3D window over the game.",
+  "host": ">=0.2",
+  "assembly": "Minigame3D.dll"
+}

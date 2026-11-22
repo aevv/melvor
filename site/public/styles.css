@@ -1,0 +1,343 @@
+:root {
+  color-scheme: dark;
+  --bg: #21232c;
+  --fg: #c5c5c5;
+  --muted: #9aa0aa;
+  --accent: #7aa2f7;
+  --heading: #f3f3f6;
+  --quote: #9ece6a;
+  --border: #23262e;
+  --code-bg: #15171d;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, monospace;
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.65;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.site {
+  max-width: 75%;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.site .home {
+  color: var(--fg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.site nav a {
+  color: var(--muted);
+  margin-left: 1rem;
+  font-size: 0.9rem;
+}
+
+.site nav a:hover { color: var(--accent); }
+.site nav a[aria-current="page"] { color: var(--fg); }
+
+main {
+  max-width: 75%;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+body.landing main {
+  max-width: none;
+  min-height: 100vh;
+  padding: 1.25rem;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+body.landing h1 {
+  margin: 0;
+  font-size: clamp(2rem, 8vw, 4rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+body.landing main p {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.blog-title {
+  margin: 0 0 1.5rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.index .posts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.index .posts li {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.index .entry {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  color: var(--fg);
+}
+
+.index .entry .date {
+  color: var(--muted);
+  font-size: 0.85rem;
+  flex: none;
+  width: 6rem;
+}
+
+.index .entry:hover .title { color: var(--accent); }
+
+.index .summary {
+  margin: 0.35rem 0 0 7rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.badge {
+  color: var(--quote);
+  border: 1px solid var(--quote);
+  border-radius: 4px;
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+}
+
+.post .meta {
+  margin: 0 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.post h1, .post h2, .post h3, .post h4 { color: var(--heading); }
+
+.post h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.post h2 { margin-top: 2.5rem; letter-spacing: -0.02em; }
+.post h3 { margin-top: 2rem; }
+.post h4 { margin-top: 1.75rem; font-size: 1.05rem; }
+.post h5, .post h6 { margin-top: 1.5rem; font-size: 1rem; color: var(--muted); }
+
+.post strong { font-weight: 600; color: #f3f3f6; }
+.post em { font-style: italic; }
+
+.post ul, .post ol { padding-left: 1.5rem; }
+.post li { margin: 0.35rem 0; }
+.post li::marker { color: var(--accent); }
+
+.post hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 2.5rem 0;
+}
+
+.post img { max-width: 100%; height: auto; border-radius: 6px; }
+
+.post pre {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  overflow-x: auto;
+}
+
+.post code {
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.9em;
+}
+
+.post pre code { background: none; padding: 0; }
+
+.post blockquote {
+  margin: 1.5rem 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--quote);
+  color: var(--quote);
+  font-style: italic;
+  font-size: 1.1rem;
+}
+
+.post table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.post th, .post td {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}
+
+.post sup a { font-size: 0.75rem; }
+
+.post .footnote-definition {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.post .footnote-definition-label { flex: none; color: var(--accent); }
+
+.post .footnote-definition p { margin: 0; }
+
+.back {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+/* Phones: the nav folds away behind a menu button (src/header.js). */
+.site .menu { display: none; }
+@media (max-width: 600px) {
+  .site, main { max-width: 100%; }
+  .site { flex-wrap: wrap; align-items: center; padding-top: 1rem; }
+  main { padding-top: 1.25rem; }
+  .site .menu {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-right: -0.6rem;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .site .menu span, .site .menu span::before, .site .menu span::after {
+    display: block;
+    width: 1.25rem;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--fg);
+    transition: transform 0.15s;
+  }
+  .site .menu span { position: relative; }
+  .site .menu span::before, .site .menu span::after { content: ""; position: absolute; left: 0; }
+  .site .menu span::before { top: -6px; }
+  .site .menu span::after { top: 6px; }
+  .site.open .menu span { background: none; }
+  .site.open .menu span::before { transform: translateY(6px) rotate(45deg); }
+  .site.open .menu span::after { transform: translateY(-6px) rotate(-45deg); }
+  .site .menu:focus-visible { outline: 2px solid var(--accent); }
+  /* Folded only when the button is there: a page cached from before it keeps its nav. */
+  .site nav { flex-basis: 100%; margin-top: 0.5rem; }
+  .site .menu ~ nav { display: none; }
+  .site.open .menu ~ nav { display: block; }
+  .site nav a { display: block; margin: 0; padding: 0.65rem 0; font-size: 1rem; border-top: 1px solid #2f3340; }
+  .site nav a:last-child { border-bottom: 1px solid #2f3340; }
+}
+
+/* Phones. Text keeps its size when the phone is turned sideways. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (pointer: coarse) {
+  /* iOS zooms the page in when a focused field's text is under 16px. */
+  input, select, textarea { font-size: 16px !important; }
+  /* Text-only buttons ("all", "none", "clear") get a taller area to tap. */
+  button.link { padding-top: 0.3rem !important; padding-bottom: 0.3rem !important; }
+}
+
+/* Dropdowns, the same on every page. Where the browser supports it (appearance:
+   base-select) the open list is styled too; elsewhere color-scheme keeps the native list
+   dark. A page can set --control-bg and --control-border to match its other controls. */
+:root { color-scheme: dark; }
+select {
+  appearance: none;
+  max-width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--fg);
+  background-color: var(--control-bg, var(--code-bg));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa0aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 0.6rem;
+  border: 1px solid var(--control-border, #3b4050);
+  border-radius: 6px;
+  padding: 0.3rem 1.9rem 0.3rem 0.6rem;
+  cursor: pointer;
+}
+select:hover { border-color: var(--accent); }
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+select option, select optgroup { color: var(--fg); background: var(--code-bg); }
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { align-items: center; }
+  select::picker-icon { display: none; }
+  ::picker(select) {
+    margin: 0.25rem 0;
+    padding: 0.25rem;
+    color: var(--fg);
+    background: var(--code-bg);
+    border: 1px solid #3b4050;
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+    scrollbar-width: thin;
+    scrollbar-color: #3b4050 transparent;
+  }
+  select option { padding: 0.3rem 0.6rem; border-radius: 4px; background: none; cursor: pointer; }
+  select option::checkmark { display: none; }
+  select option:hover, select option:focus-visible { background: #2f3340; outline: none; }
+  select option:checked { color: var(--accent); }
+  /* The group's own text is its label; options set their colour and size back. */
+  select optgroup { padding: 0.35rem 0 0; background: none; font-size: 0.8rem; font-weight: normal; color: var(--muted); }
+  select optgroup option { font-size: 0.9rem; color: var(--fg); }
+  select optgroup option:checked { color: var(--accent); }
+}
+
+/* Home page: one card per tool. */
+.tools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem;
+}
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.9rem 1rem;
+  background: var(--code-bg);
+  border: 1px solid #3b4050;
+  border-radius: 10px;
+}
+.tool:hover { border-color: var(--accent); text-decoration: none; }
+.tool img { flex: none; }
+.tool .name { color: var(--heading); font-weight: 600; }
+.tool:hover .name { color: var(--accent); }

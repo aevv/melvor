@@ -1,0 +1,11 @@
+#!/usr/bin/env python
+# Builds the native half of this mod against godot-cpp (engine/godot-cpp, git-ignored:
+# git clone --depth 1 --branch 10.0.0-stable https://github.com/godotengine/godot-cpp.git).
+#   uvx --from scons scons target=template_release out=<mod dir>
+import os
+
+out = ARGUMENTS.pop("out", "bin")
+env = SConscript("../../../engine/godot-cpp/SConstruct", {"api_version": "4.7"})
+library = env.SharedLibrary(os.path.join(out, "libmodnative{}{}".format(env["suffix"], env["SHLIBSUFFIX"])), source=Glob("src/*.cpp"))
+env.NoCache(library)
+Default(library)

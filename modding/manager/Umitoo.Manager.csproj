@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AssemblyName>umitoo-manager</AssemblyName>
+    <RootNamespace>Umitoo.Manager</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <ProjectReference Include="../core/Umitoo.Core.csproj" />
+    <!-- the site's own font (OFL), from where the Worker already keeps it -->
+    <AvaloniaResource Include="../../site/src/vendor/jetbrains-mono/*.ttf" Link="Fonts/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="umitoo-manager-shots" />
+    <Compile Remove="shots/**" />
+  </ItemGroup>
+</Project>

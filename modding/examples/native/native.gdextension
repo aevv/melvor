@@ -1,0 +1,6 @@
+[configuration]
+entry_symbol = "modnative_init"
+compatibility_minimum = "4.7"
+
+[libraries]
+linux.x86_64 = "libmodnative.linux.template_release.x86_64.so"

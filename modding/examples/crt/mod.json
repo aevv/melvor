@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "aevv.crt",
+  "name": "CRT",
+  "version": "0.1.0",
+  "author": "aevv",
+  "description": "Replaces an engine shader with a CRT effect.",
+  "host": ">=0.1"
+}

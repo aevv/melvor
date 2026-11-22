@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "aevv.shadertheme",
+  "name": "Shader Theme",
+  "version": "0.1.0",
+  "author": "aevv",
+  "description": "The interface recoloured inside the engine's canvas shader.",
+  "host": ">=0.1",
+  "assembly": "ShaderTheme.dll"
+}

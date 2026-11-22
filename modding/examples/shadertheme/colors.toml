@@ -1,0 +1,33 @@
+# Summer Paddy — drawn from a rice field under a deep summer sky.
+mode = "dark"
+
+accent = "#9bd13f"
+selection = "#1c4a68"
+selection_foreground = "#f4f7f8"
+muted = "#456679"
+
+background = "#0a1a27"
+dark_background = "#07141e"
+darker_background = "#040d14"
+lighter_background = "#153043"
+
+foreground = "#dfe6ea"
+dark_foreground = "#8aa3b3"
+light_foreground = "#e9eef1"
+bright_foreground = "#f4f7f8"
+
+red = "#ef6f6c"
+yellow = "#e6cf6b"
+orange = "#eb9a5a"
+green = "#8fce3e"
+cyan = "#45c4d8"
+blue = "#2f9fe0"
+magenta = "#b59be6"
+brown = "#948948"
+
+bright_red = "#f78f8c"
+bright_yellow = "#f2e08e"
+bright_green = "#b2e36a"
+bright_cyan = "#74d9e8"
+bright_blue = "#62baf0"
+bright_magenta = "#cdb8f2"

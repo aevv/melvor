@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "aevv.theme",
+  "name": "Theme",
+  "version": "0.1.0",
+  "author": "aevv",
+  "description": "Reskins the game from an Omarchy palette and wallpaper.",
+  "host": ">=0.1",
+  "assembly": "Theme.dll",
+  "game": "26724394"
+}

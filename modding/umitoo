@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The author's command line (modding/cli/Program.cs), from this repo's build:
+#   modding/umitoo new|build|run|where …
+# Build it first with modding/build.sh. Works from any directory.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cli="$root/build/modhost/cli/umitoo.dll"
+[[ -e "$cli" ]] || { echo "not built: run modding/build.sh --host" >&2; exit 1; }
+dotnet="$(cd "$root" && mise which dotnet)"
+export DOTNET_ROOT="$(dirname "$dotnet")"
+exec "$dotnet" "$cli" "$@"

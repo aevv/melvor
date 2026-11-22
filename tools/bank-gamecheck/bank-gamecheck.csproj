@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the game's own BankConfiguration code against strings from the site.
+       Used by tools/test-bank-config.mjs with the game flag; needs the game installed. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <GameData>$(HOME)/.local/share/Steam/steamapps/common/Melvor Idle 2/data_GamesByMalcs.Melvor2_linuxbsd_x86_64</GameData>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="GamesByMalcs.Melvor2"><HintPath>$(GameData)/GamesByMalcs.Melvor2.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

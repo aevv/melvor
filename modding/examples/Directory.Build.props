@@ -1,0 +1,13 @@
+<Project>
+  <!-- Every example builds against the host that modding/build.sh has just built, the
+       way an author's project builds against the installed one (cli/Template.cs). None
+       of it is copied into the mod: the host's copies are the ones used. -->
+  <PropertyGroup>
+    <UmitooHost Condition="'$(UmitooHost)' == ''">$(MSBuildThisFileDirectory)../../build/modhost/loader</UmitooHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Umitoo.Api"><HintPath>$(UmitooHost)/Umitoo.Api.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Umitoo.Core"><HintPath>$(UmitooHost)/Umitoo.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(UmitooHost)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
