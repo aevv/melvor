@@ -1,6 +1,6 @@
 // melvor.aevv.net and db.melvor.aevv.net, one Worker.
 // - db.* hosts: the game database (src/db/), rendered from D1.
-// - mods.* hosts: the mod registry (src/mods/registry.js). Not linked from anywhere yet.
+// - mods.* hosts: the mod registry (src/mods/registry.js). In the header and on the home page since 2026-11-22.
 // - /assets/* on either host: game assets from R2 (src/assets.js).
 // - /luck/<code> and /api/luck/share on the main host: shared luck cards (src/luck-share.js).
 // - everything else: static files from site/public (Workers assets).

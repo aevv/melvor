@@ -311,7 +311,9 @@ check("link: its JSON is GET only, and 404 for a code that isn't one", (await ca
 res = await call("/");
 check("list: empty while nothing is approved", res.status === 200 && (await res.text()).includes("no mods yet") && (await (await call("/api/mods")).json()).mods.length === 0
   && (await call("/m/tester.speed")).status === 404 && (await call("/api/mods/tester.speed")).status === 404);
-check("link: the home page and robots.txt keep crawlers out", /noindex/.test(res.headers.get("x-robots-tag")) && (await (await call("/robots.txt")).text()).includes("Disallow: /"));
+const robotsText = await (await call("/robots.txt")).text();
+check("link: the list is for search engines, a direct link is not", !res.headers.get("x-robots-tag") && robotsText.includes("Allow: /m/") && robotsText.includes("Disallow: /\n") && robotsText.includes("/sitemap.xml")
+  && (await (await call("/sitemap.xml")).text()).includes(`<loc>https://mods.melvor.aevv.net/</loc>`) && /noindex/.test((await call("/me")).headers.get("x-robots-tag") ?? "noindex"));
 res = await call(`/r/${CODE}/download`);
 const downloaded = new Uint8Array(await res.arrayBuffer());
 const inside = readZip(downloaded);
@@ -469,7 +471,8 @@ check("list: versions are ordered by number, not text or date", body.version ===
   && body.versions[2].dependencies["other.speed"] === ">=1" && body.versions.every((v) => /\/r\/[a-z1-9]{10}\/download$/.test(v.download)), JSON.stringify(body));
 res = await call("/m/tester.speed");
 html = await res.text();
-check("list: a mod's page has the newest and links the rest", res.status === 200 && html.includes("tester.speed-1.10.0.zip") && html.includes(">1.3.0<") && html.includes(">2.0.0-beta<") && html.includes("reviewed") && !html.includes("unreviewed") && /noindex/.test(res.headers.get("x-robots-tag")));
+check("list: a mod's page has the newest and links the rest", res.status === 200 && html.includes("tester.speed-1.10.0.zip") && html.includes(">1.3.0<") && html.includes(">2.0.0-beta<") && html.includes("reviewed") && !html.includes("unreviewed") && !res.headers.get("x-robots-tag") && html.includes('<link rel="canonical" href="https://mods.melvor.aevv.net/m/tester.speed" />')
+  && (await (await call("/sitemap.xml")).text()).includes("<loc>https://mods.melvor.aevv.net/m/tester.speed</loc>"));
 check("list: an approved release's link points at the mod's page", (await (await call(`/r/${CODE}`)).text()).includes(`href="/m/tester.speed"`));
 await admin("/admin/mods/tester.speed/1.10.0", { method: "POST", body: new URLSearchParams({ action: "block" }), headers: { origin: DBHOST } });
 await admin("/admin/mods/tester.speed/1.3.0", { method: "POST", body: new URLSearchParams({ action: "reject" }), headers: { origin: DBHOST } });

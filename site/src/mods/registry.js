@@ -44,7 +44,7 @@ import { mePage } from "./author.js";
 import { checkFiles, checkHostFiles, HOST_ID, readManifest } from "./manifest.js";
 import { FILE_NAME, hashHex, makeRelease, MANIFEST_NAME, openSigningKey, releaseJson, sign, signedText } from "./release.js";
 import { archiveName, bytesText, esc, notFound, page, releaseHtml } from "./html.js";
-import { hostApi, linkJson, listApi, listPage, MOD_API, MOD_PATH, modApi, modPage } from "./list.js";
+import { hostApi, linkJson, listApi, listPage, MOD_API, MOD_PATH, modApi, modPage, robots, sitemap } from "./list.js";
 import { askForReview } from "./review.js";
 import { revocationsApi } from "./revocations.js";
 import { readZip, unpack, writeZip, ZipError } from "./zip.js";
@@ -100,7 +100,8 @@ export async function serveMods(request, env, ctx, url) {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   let response;
   const release = RELEASE_PATH.exec(path);
-  if (path === "/robots.txt") response = new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (path === "/robots.txt") response = robots();
+  else if (path === "/sitemap.xml") response = await sitemap(env);
   else if (path === "/") response = await listPage(env);
   else if (path === "/me") response = await mePage(request, env);
   else if (path === "/login") response = await browserLogin(request, env, url);

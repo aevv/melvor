@@ -20,6 +20,7 @@ const NAV = [
   { id: "gp", label: "gp/hour", href: () => `${MAIN_SITE}/gp/` },
   { id: "luck", label: "luck", href: () => `${MAIN_SITE}/luck/` },
   { id: "save-editor", label: "save editor", href: () => `${MAIN_SITE}/save-editor/` },
+  { id: "mods", label: "mods", href: () => `${MODS_SITE}/` },
   { id: "github", label: "github", href: () => GITHUB },
   { id: "aevv", label: "aevv.net", href: () => "https://aevv.net/" },
 ];

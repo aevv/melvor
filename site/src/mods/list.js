@@ -2,6 +2,8 @@
 // JSON for the manager.
 //   GET /               every listed mod, newest first
 //   GET /m/<id>         one mod: its newest approved version, and the ones before it
+//   GET /robots.txt, /sitemap.xml   the list and each mod's page are for search engines,
+//                       nothing else on this host is
 //   GET /api/mods       { mods: [mod, …] }
 //   GET /api/mods/<id>  mod, with `versions`: every approved version, newest first
 //   GET /api/host       the newest approved release of the mod host, in a mod's shape,
@@ -30,6 +32,7 @@
 import { json } from "./auth.js";
 import { bytesText, day, esc, manifestOf, notFound, page, releaseHtml, tagBadges } from "./html.js";
 import { compareVersions, HOST_ID, isId } from "./manifest.js";
+import { GITHUB, MODS_SITE } from "../header.js";
 
 export const MOD_PATH = /^\/m\/([a-z0-9.-]{3,64})$/;
 export const MOD_API = /^\/api\/mods\/([a-z0-9.-]{3,64})$/;
@@ -118,6 +121,21 @@ export async function modApi(request, env, url, id) {
   return cached(json({ ...modJson(rows, url.origin), versions: rows.map((r) => versionJson(r, url.origin)) }));
 }
 
+const LIST_DESCRIPTION = "mods for Melvor Idle 2, each one read by a person before it's listed, and the mod manager that installs them";
+
+export function robots() {
+  const text = `User-agent: *\nAllow: /$\nAllow: /m/\nDisallow: /\n\nSitemap: ${MODS_SITE}/sitemap.xml\n`;
+  return new Response(text, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+
+export async function sitemap(env) {
+  const mods = await listed(env);
+  const urls = [`<url><loc>${MODS_SITE}/</loc></url>`, ...mods.map(({ id, rows }) =>
+    `<url><loc>${MODS_SITE}/m/${id}</loc><lastmod>${new Date(rows[0].created_at * 1000).toISOString().slice(0, 10)}</lastmod></url>`)];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+  return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+
 export async function listPage(env) {
   const mods = await listed(env);
   const items = mods.map(({ id, rows }) => {
@@ -129,8 +147,12 @@ export async function listPage(env) {
     <h1>mods</h1>
     <p class="lede">mods for Melvor Idle 2. every one listed here was read by a person first</p>
     ${items.length ? `<ul class="type-list mod-list">${items.join("")}</ul>` : `<p class="note">no mods yet</p>`}
-    <p class="muted small">made one? <a href="/me">your mods</a></p>`;
-  return page("mods", body);
+    <h2>how do i install one?</h2>
+    <p>with the mod manager, Umitoo - <a href="${GITHUB}/releases/latest" onclick="window.ev?.('mods:manager')">download it from github</a>, unpack it and run <code>umitoo-manager</code>. it finds the game through Steam, installs mods from this list and starts the game with them</p>
+    <p class="muted small">Linux only for now. it copies your saves before every start, and "cheat" mods ask before the game starts</p>
+    <h2>want to make one?</h2>
+    <p><a href="${GITHUB}/blob/main/modding/docs/making-a-mod.md">the guide</a> has it all, from a new project to publishing here. already made one? <a href="/me">your mods</a></p>`;
+  return page("mods", body, 200, {}, { path: "/", description: LIST_DESCRIPTION });
 }
 
 export async function modPage(env, id) {
@@ -141,5 +163,6 @@ export async function modPage(env, id) {
   const versions = rows.length > 1
     ? `<h2>versions</h2><ul class="type-list">${rows.map((r) => `<li><a href="/r/${r.code}">${esc(r.version)}</a> <span class="muted small">${day(r.created_at)} · ${bytesText(r.size)}</span></li>`).join("")}</ul>`
     : "";
-  return page(row.name, releaseHtml(row, `${needs.length ? `<p class="muted small">needs ${needs.join(", ")}</p>` : ""}${versions}`));
+  const description = `${row.name}, a mod for Melvor Idle 2${m.description ? `: ${m.description}` : ""}`;
+  return page(row.name, releaseHtml(row, `${needs.length ? `<p class="muted small">needs ${needs.join(", ")}</p>` : ""}${versions}`), 200, {}, { path: `/m/${row.mod_id}`, description });
 }
