@@ -1,3 +1,6 @@
+// The published mod is https://github.com/aevv/melvor-theme (the registry's release is built
+// from there); this is the copy kept beside the host as an example.
+//
 // Example mod: reskins the whole game from a palette and a picture, with no game files
 // in the mod. By default it follows the Omarchy desktop theme (its colors.toml and
 // current wallpaper); without Omarchy it uses the colors.toml beside the mod, and any

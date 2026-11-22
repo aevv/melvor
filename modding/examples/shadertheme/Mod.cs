@@ -1,3 +1,6 @@
+// The published mod is https://github.com/aevv/melvor-shadertheme (the registry's release is built
+// from there); this is the copy kept beside the host as an example.
+//
 // Example mod: the theme done in the engine's own canvas shader, not node by node.
 // shaders/CanvasShaderRD.fragment.glsl replaces the shader every 2D thing is drawn
 // with (it is the engine's, plus theme.glsl); this half only hands it a palette, in

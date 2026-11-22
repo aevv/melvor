@@ -1,3 +1,6 @@
+// The published mod is https://github.com/aevv/melvor-xpboost (the registry's release is built
+// from there); this is the copy kept beside the host as an example.
+//
 // Example mod: an "XP Multiplier" slider (1x to 10x) on the Mods page of the game's
 // settings. The worked example of a mod that patches the game's own code.
 //

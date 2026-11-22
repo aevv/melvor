@@ -1,3 +1,6 @@
+// The published mod is https://github.com/aevv/melvor-minigame3d (the registry's release is built
+// from there); this is the copy kept beside the host as an example.
+//
 // Example mod: a 3D "click the cube" minigame in its own window, opened from a button
 // added over the game's interface. Nothing here is in the game or the engine build:
 // the 3D renderer, physics picking and windows are all stock Godot.

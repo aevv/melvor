@@ -2,12 +2,12 @@
   "schema": 1,
   "id": "aevv.speed",
   "name": "Game Speed",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "aevv",
   "description": "A 1x to 8x game speed slider. Time away counts at that speed too.",
   "host": ">=0.2",
   "assembly": "Speed.dll",
-  "game": "26724394",
+  "game": ">=26724394",
   "tags": [
     "cheat"
   ]

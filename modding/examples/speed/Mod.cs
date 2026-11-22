@@ -1,12 +1,21 @@
+// The published mod is https://github.com/aevv/melvor-speed (the registry's release is built
+// from there); this is the copy kept beside the host as an example.
+//
 // Example mod: a "Game Speed" slider (1x to 8x) on the Mods page of the game's settings.
 //
 // While playing: the game runs one tick per physics frame (GameDriver._PhysicsProcess
 // calls Game.PropagateTick), so more physics frames a second means more game ticks a
-// second: Engine.PhysicsTicksPerSecond is multiplied by the speed. Engine.TimeScale on
-// its own does not do that (it only scales the delta each frame is told), but it is set
-// as well so animations and timers keep pace with the ticks. The game's own
+// second: Engine.PhysicsTicksPerSecond is multiplied by the speed. The game's own
 // Constants.TickInterval was read at startup and stays at the normal rate, which is
 // what keeps a tick worth the same amount of game time.
+//
+// Engine.TimeScale is left alone on purpose. It doesn't add ticks (it only scales the
+// delta each frame is told), and everything it would speed up is the interface, not
+// the game: how long a notification stays, tooltip delays, tweens, animations, and the
+// game's own timers for saving and for asking its server for updates. Action progress
+// bars follow the ticks (they read the physics interpolation fraction), so they keep
+// pace without it. Leaving it at 1 also keeps the game's sleep detector right, which
+// compares the clock with the physics time it has added up.
 //
 // While away: the game works out how long it was closed, asleep or unfocused in real
 // milliseconds and hands that to a ProgressCounter (Main.GameState.RunOfflineProgress,
@@ -54,7 +63,6 @@ public sealed class SpeedMod : Mod
     private void SetSpeed(double speed)
     {
         Engine.PhysicsTicksPerSecond = (int)Math.Round(_baseTicksPerSecond * speed);
-        Engine.TimeScale = speed;
         Log.Info($"speed {speed}x");
     }
 

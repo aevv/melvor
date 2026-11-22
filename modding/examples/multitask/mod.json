@@ -7,7 +7,7 @@
   "description": "Train up to 5 skills at the same time.",
   "host": ">=0.2",
   "assembly": "Multitask.dll",
-  "game": "26724394",
+  "game": ">=26724394",
   "tags": [
     "cheat"
   ]

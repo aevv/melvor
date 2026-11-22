@@ -7,5 +7,5 @@
   "description": "Reskins the game from an Omarchy palette and wallpaper.",
   "host": ">=0.1",
   "assembly": "Theme.dll",
-  "game": "26724394"
+  "game": ">=26724394"
 }

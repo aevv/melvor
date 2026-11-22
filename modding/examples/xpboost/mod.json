@@ -7,7 +7,7 @@
   "description": "A 1x to 10x multiplier on all skill experience.",
   "host": ">=0.2",
   "assembly": "XpBoost.dll",
-  "game": "26724394",
+  "game": ">=26724394",
   "tags": [
     "cheat"
   ]

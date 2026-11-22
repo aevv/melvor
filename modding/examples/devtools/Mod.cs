@@ -1,3 +1,6 @@
+// The published mod is https://github.com/aevv/melvor-devtools (the registry's release is built
+// from there); this is the copy kept beside the host as an example.
+//
 // Developer tools: drive and inspect the running game from outside it, for writing mods
 // without watching the window (and for automated checks).
 //

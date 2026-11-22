@@ -1,3 +1,6 @@
+// The published mod is https://github.com/aevv/melvor-multitask (the registry's release is built
+// from there); this is the copy kept beside the host as an example.
+//
 // Example mod: a "Simultaneous Actions" slider (1 to 5) on the Mods page of the game's
 // settings. With it above 1, starting a skill no longer stops the one already running.
 //
