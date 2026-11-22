@@ -7,6 +7,8 @@
 export const MAIN_SITE = "https://melvor.aevv.net";
 export const DB_SITE = "https://db.melvor.aevv.net";
 export const MODS_SITE = "https://mods.melvor.aevv.net";
+// The source of all of this.
+export const GITHUB = "https://github.com/aevv/melvor";
 
 // id: which link is "this page" (aria-current). dbHome: the database index to link to (a
 // pinned /v/<buildid>/ version links back into itself). hideLive: pinned versions.
@@ -18,6 +20,7 @@ const NAV = [
   { id: "gp", label: "gp/hour", href: () => `${MAIN_SITE}/gp/` },
   { id: "luck", label: "luck", href: () => `${MAIN_SITE}/luck/` },
   { id: "save-editor", label: "save editor", href: () => `${MAIN_SITE}/save-editor/` },
+  { id: "github", label: "github", href: () => GITHUB },
   { id: "aevv", label: "aevv.net", href: () => "https://aevv.net/" },
 ];
 
