@@ -224,6 +224,7 @@ a.obj img { flex: none; image-rendering: pixelated; }
 .db .bank-settings { font-size: 0.9rem; }
 .db .bank-tab h2 { font-size: 1.1rem; margin-bottom: 0.4rem; }
 .db .bank-tab h2 .count { font-size: 0.8rem; font-weight: normal; }
+.db .bank-tab h2 .tab-icon { vertical-align: middle; }
 .db .bank-tags { margin: 0 0 0.5rem; font-size: 0.85rem; }
 .db .bank-tag { display: inline-flex; align-items: center; gap: 0.3rem; margin-right: 0.6rem; white-space: nowrap; }
 .db .bank-tag img { image-rendering: pixelated; }

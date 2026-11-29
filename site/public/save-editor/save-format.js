@@ -12,9 +12,10 @@
 // Anything not explicitly decoded is kept as raw bytes, so unedited parts of a
 // save round-trip byte-for-byte.
 
-export const SUPPORTED_VERSION = 31; // SaveVersion.Alpha0_11_5_5
+export const SUPPORTED_VERSION = 32; // SaveVersion.Alpha0_11_7
 export const MIN_VERSION = 25; // Alpha0_11_1: experience no longer stores a legacy int
 const LEVEL_NOT_STORED = 29; // Alpha0_11_5: experience is the xp alone, the level is worked out on load
+const TAB_ICON = 32; // Alpha0_11_7: a bank tab may have an icon item
 
 const utf8d = new TextDecoder();
 const utf8e = new TextEncoder();
@@ -119,12 +120,12 @@ const walletCodec = {
   },
 };
 
-// BankInventoryComponent: i32 defaultNewItemTab, i32 tabCount, BankTabInventory*,
-// then locked items, default item tabs, custom sort order, placeholder items, and
+// BankInventoryComponent: i32 defaultNewItemTab, i32 tabCount, BankTabInventory*
+// (from Alpha0_11_7 each ends with bool hasIcon [, string iconItem]), then locked items, default item tabs, custom sort order, placeholder items, and
 // flags. Everything after the tabs is kept raw; it ends with
 // bool configLocked, bool autoSort, bool automaticItemPlaceholder, i32 sortingType.
 const bankInventoryCodec = {
-  decode(r, end) {
+  decode(r, end, version) {
     const defaultNewItemTab = r.i32();
     const tabCount = r.i32();
     const tabs = [];
@@ -147,13 +148,14 @@ const bankInventoryCodec = {
       for (let k = 0; k < tagCount; k++) {
         tab.tags.push({ isProduct: r.bool(), isIngredient: r.bool(), bankTag: r.str() });
       }
+      tab.iconItem = version >= TAB_ICON && r.bool() ? r.str() : null;
       tabs.push(tab);
     }
     const rest = r.bytes(end - r.p);
     if (rest.length < 7) return null;
     return { defaultNewItemTab, tabs, rest, automaticItemPlaceholder: rest[rest.length - 5] !== 0 };
   },
-  encode(w, v) {
+  encode(w, v, version) {
     w.i32(v.defaultNewItemTab);
     w.i32(v.tabs.length);
     for (const tab of v.tabs) {
@@ -172,6 +174,10 @@ const bankInventoryCodec = {
       w.str(tab.label);
       w.i32(tab.tags.length);
       for (const t of tab.tags) { w.bool(t.isProduct); w.bool(t.isIngredient); w.str(t.bankTag); }
+      if (version >= TAB_ICON) {
+        w.bool(tab.iconItem != null);
+        if (tab.iconItem != null) w.str(tab.iconItem);
+      }
     }
     w.bytes(v.rest);
   },

@@ -31,7 +31,7 @@
   "vars": {
     // Game version (Steam buildid) the database serves by default. Other imported versions
     // are at /v/<buildid>/. tools/db-pipeline.sh sets this after an import.
-    "DATA_VERSION": "26724394",
+    "DATA_VERSION": "26886380",
     // Live player counts (src/presence.js): the game's backend, and the most actions the
     // cron polls per run. The secrets NAKAMA_SERVER_KEY and NAKAMA_CUSTOM_ID are set with
     // `wrangler secret put`; without them the cron does nothing.

@@ -35,6 +35,14 @@ function affinity(a, data) {
   return `<span class="bank-tag">${img}${esc(name)}${what ? ` <span class="muted">${what}</span>` : ""}</span>`;
 }
 
+// The item a player picked as the tab's icon (IconItemId). Without one the game shows the
+// tab's first item (BankTabInventory.DisplayIconItem), which the grid below already does.
+function tabIcon(tab, data) {
+  const local = localId(tab.IconItemId ?? "");
+  const icon = local && data.items[local]?.[1];
+  return icon ? `<img class="tab-icon" src="${esc(icon)}" alt="" width="24" height="24" loading="lazy"> ` : "";
+}
+
 export function renderBank(config, data) {
   const byTab = config.BankTabsInOrder.map(() => []);
   for (const item of config.ItemsInOrder) byTab[item.BankTabIndex].push(item);
@@ -48,7 +56,7 @@ export function renderBank(config, data) {
     const items = byTab[i];
     const unknown = items.filter((it) => !data.items[localId(it.Id) ?? ""]);
     return `<section class="bank-tab">
-      <h2>${esc(tab.Label.trim() || `tab ${i + 1}`)} <span class="count muted">${items.length}</span></h2>
+      <h2>${tabIcon(tab, data)}${esc(tab.Label.trim() || `tab ${i + 1}`)} <span class="count muted">${items.length}</span></h2>
       ${tab.Affinities.length ? `<p class="bank-tags"><span class="muted">affinities:</span> ${tab.Affinities.map((a) => affinity(a, data)).join(" ")}</p>` : ""}
       ${items.length ? `<div class="bank-grid">${items.map((it) => slot(it, data)).join("")}</div>` : `<p class="muted small">empty</p>`}
       ${unknown.length ? `<p class="muted small">not in the database: ${unknown.map((it) => esc(it.Id)).join(", ")}</p>` : ""}

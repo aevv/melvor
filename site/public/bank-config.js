@@ -9,10 +9,12 @@
 // the same long string.
 //
 //   { Version: 0, DisplayName, AutoSort, AutomaticItemPlaceholder, ItemSortingType: 0-7,
-//     BankTabsInOrder: [{ Label, Affinities: [{ TagId, Products, Ingredients }] }],
+//     BankTabsInOrder: [{ Label, Affinities: [{ TagId, Products, Ingredients }], IconItemId }],
 //     ItemsInOrder: [{ Id, BankTabIndex, IsPlaceholder, IsLocked }] }
 //
-// Ids are full ids ("MelvorBase:OakLog"); a TagId names a BankTagCategory.
+// Ids are full ids ("MelvorBase:OakLog"); a TagId names a BankTagCategory. IconItemId (the
+// item the tab shows, from build 26886380) is always written by the game, null when the tab
+// has none; the canonical form leaves it out then, so older layouts keep their hash.
 //
 // validate() is stricter than the game so that everything the site hands out imports
 // cleanly. On import (BankInventoryComponent.ImportConfiguration) the game skips items and
@@ -105,14 +107,16 @@ export function validate(o) {
   if (!Number.isInteger(o.ItemSortingType) || o.ItemSortingType < 0 || o.ItemSortingType >= SORTING.length) bad("not a bank configuration (ItemSortingType)");
   if (typeof o.DisplayName !== "string") bad("not a bank configuration (DisplayName)");
   const tabs = list(o.BankTabsInOrder, "tabs", LIMITS.tabs).map((t) => {
-    fields(t, "tab", [], ["Label", "Affinities"]);
-    return {
+    fields(t, "tab", [], ["Label", "Affinities", "IconItemId"]);
+    const tab = {
       Label: text(t.Label, "a tab label", LIMITS.label),
       Affinities: list(t.Affinities, "affinities", LIMITS.affinities).map((a) => {
         fields(a, "affinity", ["TagId"], ["Products", "Ingredients"]);
         return { TagId: id(a.TagId, "TagId"), Products: bool(a.Products, "Products"), Ingredients: bool(a.Ingredients, "Ingredients") };
       }),
     };
+    if (t.IconItemId != null) tab.IconItemId = id(t.IconItemId, "IconItemId");
+    return tab;
   });
   // The game always has a first tab, and puts everything there before it sorts items out.
   if (!tabs.length) bad("not a bank configuration (no tabs)");

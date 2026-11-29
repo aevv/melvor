@@ -63,6 +63,9 @@ check("field order is the game's whatever the input order", JSON.stringify(valid
 check("fields the game defaults may be left out", same(validate(withChange((c) => (c.ItemsInOrder = [{ Id: "MelvorBase:OakLog" }]))).ItemsInOrder, [{ Id: "MelvorBase:OakLog", BankTabIndex: 0, IsPlaceholder: false, IsLocked: false }]));
 check("control and direction characters are removed from text", validate(withChange((c) => (c.DisplayName = "a\u0000b\u202ec\n"))).DisplayName === "abc");
 check("cloud codes", isCloudCode("abC2x9") && !isCloudCode("abC2xl") && !isCloudCode("abC2x") && !isCloudCode("abC2x9a") && !isCloudCode("abC2x0"));
+const iconTab = (v) => validate(withChange((c) => (c.BankTabsInOrder[0].IconItemId = v))).BankTabsInOrder[0];
+check("a tab's icon item is kept", iconTab("MelvorBase:OakLog").IconItemId === "MelvorBase:OakLog");
+check("a null icon item (the game writes one for every tab) is left out", !("IconItemId" in iconTab(null)) && !("IconItemId" in iconTab(undefined)));
 check("local ids", localId("MelvorBase:OakLog") === "OakLog" && localId("Mod:OakLog") === null);
 
 await rejects("rejects text that isn't base64", () => decode("not a config!"));
@@ -83,6 +86,7 @@ await rejects("rejects a fractional tab index", async () => validate(withChange(
 await rejects("rejects no tabs", async () => validate(withChange((c) => ((c.BankTabsInOrder = []), (c.ItemsInOrder = [])))));
 await rejects("rejects a null label", async () => validate(withChange((c) => (c.BankTabsInOrder[0].Label = null))));
 await rejects("rejects an id that isn't an id", async () => validate(withChange((c) => (c.ItemsInOrder[0].Id = "<script>"))));
+await rejects("rejects an icon item that isn't an id", async () => validate(withChange((c) => (c.BankTabsInOrder[0].IconItemId = "<img>"))));
 await rejects("rejects an id without a namespace", async () => validate(withChange((c) => (c.ItemsInOrder[0].Id = "OakLog"))));
 await rejects("rejects a name longer than the game allows", async () => validate(withChange((c) => (c.DisplayName = "x".repeat(LIMITS.name + 1)))), /too long/);
 await rejects("rejects a tab label longer than the game allows", async () => validate(withChange((c) => (c.BankTabsInOrder[0].Label = "x".repeat(LIMITS.label + 1)))), /too long/);
@@ -97,12 +101,12 @@ if (process.argv.includes("--game")) {
     c.BankTabsInOrder = Array.from({ length: 12 }, (_, i) => ({ Label: `Tab ${i + 1}`, Affinities: [] }));
     c.ItemsInOrder = Array.from({ length: 2000 }, (_, i) => ({ Id: `MelvorBase:Item${i}`, BankTabIndex: i % 12, IsPlaceholder: i % 3 === 0, IsLocked: i % 5 === 0 }));
   });
-  const cases = [EXPECTED, big, withChange((c) => (c.DisplayName = "日本語 ✓ \"quotes\" \\"))].map((c) => validate(c));
+  const cases = [EXPECTED, big, withChange((c) => (c.DisplayName = "日本語 ✓ \"quotes\" \\")), withChange((c) => (c.BankTabsInOrder[0].IconItemId = "MelvorBase:OakLog"))].map((c) => validate(c));
   const strings = await Promise.all(cases.map(encode));
   const run = spawnSync("mise", ["exec", "--", "dotnet", "run", "--project", "tools/bank-gamecheck", "--", "check"], { input: strings.join("\n") + "\n", encoding: "utf8" });
   const lines = run.stdout.trim().split("\n");
   check("the game's parser ran", run.status === 0 && lines.length === cases.length, run.stderr.trim().split("\n").pop());
-  cases.forEach((c, i) => check(`the game reads back case ${i + 1} unchanged`, lines[i]?.startsWith("ok ") && same(JSON.parse(lines[i].slice(3)), c)));
+  cases.forEach((c, i) => check(`the game reads back case ${i + 1} unchanged`, lines[i]?.startsWith("ok ") && same(validate(JSON.parse(lines[i].slice(3))), c)));
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
